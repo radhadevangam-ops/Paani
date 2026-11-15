@@ -1,8 +1,21 @@
 
+import os
+from datetime import datetime, timedelta
+from statistics import median
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.errors import UniqueViolation, ForeignKeyViolation
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from datetime import datetime, timedelta
-import sqlite3
+
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL environment variable is not configured")
 
 app = FastAPI(
     title="Paani API",
@@ -11,41 +24,13 @@ app = FastAPI(
 )
 
 
-# Database connection
+# PostgreSQL database connection
 def get_connection():
-    connection = sqlite3.connect("paani.db")
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
-
-
-# Create database tables
-def create_database():
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS localities (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT UNIQUE NOT NULL
-        )
-    """)
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS reports (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            locality_id INTEGER NOT NULL,
-            actual_arrival TEXT NOT NULL,
-            duration_minutes INTEGER NOT NULL,
-            source TEXT NOT NULL,
-            FOREIGN KEY (locality_id) REFERENCES localities(id)
-        )
-    """)
-
-    connection.commit()
-    connection.close()
-
-
-create_database()
+    return psycopg.connect(
+        DATABASE_URL,
+        row_factory=dict_row,
+        sslmode="require"
+    )
 
 
 # Request formats
@@ -80,194 +65,180 @@ def add_locality(locality: Locality):
             detail="Locality name cannot be empty"
         )
 
-    connection = get_connection()
-    cursor = connection.cursor()
-
     try:
-        cursor.execute(
-            "INSERT INTO localities (name) VALUES (?)",
-            (name,)
-        )
-        connection.commit()
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO localities (name)
+                    VALUES (%s)
+                    RETURNING id
+                    """,
+                    (name,)
+                )
+                locality_id = cursor.fetchone()["id"]
 
         return {
             "message": "Locality added successfully",
-            "id": cursor.lastrowid,
+            "id": locality_id,
             "name": name
         }
 
-    except sqlite3.IntegrityError:
+    except UniqueViolation:
         raise HTTPException(
             status_code=409,
             detail="This locality already exists"
         )
 
-    finally:
-        connection.close()
-
 
 # Retrieve all localities
 @app.get("/localities")
 def get_localities():
-    connection = get_connection()
-    cursor = connection.cursor()
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, name FROM localities ORDER BY id"
+            )
+            rows = cursor.fetchall()
 
-    cursor.execute("SELECT id, name FROM localities")
-    rows = cursor.fetchall()
-
-    connection.close()
-
-    return [
-        {"id": row[0], "name": row[1]}
-        for row in rows
-    ]
+    return rows
 
 
 # Add a water-supply report
 @app.post("/reports")
 def add_report(report: SupplyReport):
-    connection = get_connection()
-    cursor = connection.cursor()
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id FROM localities WHERE id = %s",
+                    (report.locality_id,)
+                )
 
-    cursor.execute(
-        "SELECT id FROM localities WHERE id = ?",
-        (report.locality_id,)
-    )
+                if cursor.fetchone() is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Locality not found"
+                    )
 
-    if cursor.fetchone() is None:
-        connection.close()
+                cursor.execute(
+                    """
+                    INSERT INTO reports (
+                        locality_id,
+                        actual_arrival,
+                        duration_minutes,
+                        source
+                    )
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (
+                        report.locality_id,
+                        report.actual_arrival,
+                        report.duration_minutes,
+                        report.source
+                    )
+                )
+
+                report_id = cursor.fetchone()["id"]
+
+        return {
+            "message": "Water-supply report saved successfully",
+            "report_id": report_id,
+            "locality_id": report.locality_id
+        }
+
+    except ForeignKeyViolation:
         raise HTTPException(
             status_code=404,
             detail="Locality not found"
         )
-
-    cursor.execute("""
-        INSERT INTO reports (
-            locality_id,
-            actual_arrival,
-            duration_minutes,
-            source
-        )
-        VALUES (?, ?, ?, ?)
-    """, (
-        report.locality_id,
-        report.actual_arrival.isoformat(),
-        report.duration_minutes,
-        report.source
-    ))
-
-    connection.commit()
-    report_id = cursor.lastrowid
-    connection.close()
-
-    return {
-        "message": "Water-supply report saved successfully",
-        "report_id": report_id,
-        "locality_id": report.locality_id
-    }
 
 
 # Retrieve all reports
 @app.get("/reports")
 def get_reports():
-    connection = get_connection()
-    cursor = connection.cursor()
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    reports.id,
+                    localities.name AS locality,
+                    reports.actual_arrival,
+                    reports.duration_minutes,
+                    reports.source
+                FROM reports
+                JOIN localities
+                    ON reports.locality_id = localities.id
+                ORDER BY reports.id DESC
+                """
+            )
+            rows = cursor.fetchall()
 
-    cursor.execute("""
-        SELECT
-            reports.id,
-            localities.name,
-            reports.actual_arrival,
-            reports.duration_minutes,
-            reports.source
-        FROM reports
-        JOIN localities
-        ON reports.locality_id = localities.id
-        ORDER BY reports.id DESC
-    """)
-
-    rows = cursor.fetchall()
-    connection.close()
-
-    return [
-        {
-            "id": row[0],
-            "locality": row[1],
-            "actual_arrival": row[2],
-            "duration_minutes": row[3],
-            "source": row[4]
-        }
-        for row in rows
-    ]
+    return rows
 
 
 # Retrieve reports for one locality
 @app.get("/localities/{locality_id}/reports")
 def get_locality_reports(locality_id: int):
-    connection = get_connection()
-    cursor = connection.cursor()
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id FROM localities WHERE id = %s",
+                (locality_id,)
+            )
 
-    cursor.execute(
-        "SELECT id FROM localities WHERE id = ?",
-        (locality_id,)
-    )
+            if cursor.fetchone() is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Locality not found"
+                )
 
-    if cursor.fetchone() is None:
-        connection.close()
-        raise HTTPException(
-            status_code=404,
-            detail="Locality not found"
-        )
+            cursor.execute(
+                """
+                SELECT
+                    id,
+                    actual_arrival,
+                    duration_minutes,
+                    source
+                FROM reports
+                WHERE locality_id = %s
+                ORDER BY id DESC
+                """,
+                (locality_id,)
+            )
+            rows = cursor.fetchall()
 
-    cursor.execute("""
-        SELECT id, actual_arrival, duration_minutes, source
-        FROM reports
-        WHERE locality_id = ?
-        ORDER BY id DESC
-    """, (locality_id,))
-
-    rows = cursor.fetchall()
-    connection.close()
-
-    return [
-        {
-            "id": row[0],
-            "actual_arrival": row[1],
-            "duration_minutes": row[2],
-            "source": row[3]
-        }
-        for row in rows
-    ]
+    return rows
 
 
-# Improved water-arrival prediction
+# Water-arrival prediction
 @app.get("/localities/{locality_id}/prediction")
 def predict_next_arrival(locality_id: int):
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id FROM localities WHERE id = %s",
+                (locality_id,)
+            )
 
-    connection = get_connection()
-    cursor = connection.cursor()
+            if cursor.fetchone() is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Locality not found"
+                )
 
-    cursor.execute(
-        "SELECT id FROM localities WHERE id = ?",
-        (locality_id,)
-    )
-
-    if cursor.fetchone() is None:
-        connection.close()
-        raise HTTPException(
-            status_code=404,
-            detail="Locality not found"
-        )
-
-    cursor.execute("""
-        SELECT actual_arrival
-        FROM reports
-        WHERE locality_id = ?
-        ORDER BY actual_arrival ASC
-    """, (locality_id,))
-
-    rows = cursor.fetchall()
-    connection.close()
+            cursor.execute(
+                """
+                SELECT actual_arrival
+                FROM reports
+                WHERE locality_id = %s
+                ORDER BY actual_arrival ASC
+                """,
+                (locality_id,)
+            )
+            rows = cursor.fetchall()
 
     if len(rows) < 2:
         raise HTTPException(
@@ -276,7 +247,7 @@ def predict_next_arrival(locality_id: int):
         )
 
     arrivals = [
-        datetime.fromisoformat(row[0])
+        row["actual_arrival"]
         for row in rows
     ]
 
@@ -299,16 +270,7 @@ def predict_next_arrival(locality_id: int):
     sorted_intervals = sorted(intervals)
 
     average_hours = sum(intervals) / len(intervals)
-
-    middle = len(sorted_intervals) // 2
-
-    if len(sorted_intervals) % 2 == 0:
-        median_hours = (
-            sorted_intervals[middle - 1]
-            + sorted_intervals[middle]
-        ) / 2
-    else:
-        median_hours = sorted_intervals[middle]
+    median_hours = median(sorted_intervals)
 
     variance = sum(
         (value - average_hours) ** 2
@@ -319,7 +281,8 @@ def predict_next_arrival(locality_id: int):
 
     variability_percent = (
         standard_deviation / average_hours * 100
-        if average_hours > 0 else 0
+        if average_hours > 0
+        else 0
     )
 
     if len(arrivals) >= 20 and variability_percent <= 10:
