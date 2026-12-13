@@ -229,7 +229,7 @@ def predict_next_arrival(locality_id: int, source: str = "resident"):
                     detail="Locality not found"
                 )
 
-                       cursor.execute(
+            cursor.execute(
                 """
                 SELECT DISTINCT actual_arrival
                 FROM reports
@@ -308,11 +308,12 @@ def predict_next_arrival(locality_id: int, source: str = "resident"):
         "latest_arrival": latest_arrival.isoformat(),
         "predicted_next_arrival": predicted_arrival.isoformat(),
         "prediction_type": "experimental",
-                "data_source": source
+        "data_source": source
     }
+
+
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 
 frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
-
 app.mount("/app", StaticFiles(directory=frontend_dir, html=True), name="frontend")
