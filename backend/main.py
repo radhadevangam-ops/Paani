@@ -310,3 +310,9 @@ def predict_next_arrival(locality_id: int):
         "prediction_type": "experimental",
         "data_source": "simulated"
     }
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+
+frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+
+app.mount("/app", StaticFiles(directory=frontend_dir, html=True), name="frontend")
