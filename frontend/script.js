@@ -85,12 +85,16 @@ async function loadPrediction(localityId) {
             `/localities/${localityId}/prediction`
         );
 
-        predictionElement.textContent =
-            formatDate(data.predicted_next_arrival);
+     const predictedTime = new Date(data.predicted_next_arrival);
+const isOverdue = predictedTime <= new Date();
 
-        reliabilityElement.textContent =
-            data.reliability.toUpperCase();
+predictionElement.textContent = isOverdue
+    ? "Awaiting a new water supply report"
+    : formatDate(data.predicted_next_arrival);
 
+reliabilityElement.textContent = isOverdue
+    ? "OUTDATED"
+    : data.reliability.toUpperCase();
         predictionNote.textContent =
             `${data.observations} observations · ` +
             `Experimental prediction · ` +
