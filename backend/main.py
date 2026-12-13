@@ -215,7 +215,7 @@ def get_locality_reports(locality_id: int):
 
 # Water-arrival prediction
 @app.get("/localities/{locality_id}/prediction")
-def predict_next_arrival(locality_id: int):
+def predict_next_arrival(locality_id: int, source: str = "resident"):
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -229,14 +229,14 @@ def predict_next_arrival(locality_id: int):
                     detail="Locality not found"
                 )
 
-            cursor.execute(
+                       cursor.execute(
                 """
-                SELECT actual_arrival
+                SELECT DISTINCT actual_arrival
                 FROM reports
-                WHERE locality_id = %s
+                WHERE locality_id = %s AND source = %s
                 ORDER BY actual_arrival ASC
                 """,
-                (locality_id,)
+                (locality_id, source)
             )
             rows = cursor.fetchall()
 
@@ -308,7 +308,7 @@ def predict_next_arrival(locality_id: int):
         "latest_arrival": latest_arrival.isoformat(),
         "predicted_next_arrival": predicted_arrival.isoformat(),
         "prediction_type": "experimental",
-        "data_source": "simulated"
+                "data_source": source
     }
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
