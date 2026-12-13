@@ -33,8 +33,9 @@ async function apiRequest(endpoint, options = {}) {
 
 function formatDate(value) {
     return new Date(value).toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short"
+       dateStyle: "medium",
+timeStyle: "short",
+timeZone: "Asia/Kolkata"
     });
 }
 
@@ -175,7 +176,7 @@ reportForm.addEventListener("submit", async event => {
 
     const report = {
         locality_id: Number(localityId),
-        actual_arrival: arrivalTime + ":00",
+        actual_arrival: new Date(arrivalTime + "+05:30").toISOString(),
         duration_minutes: duration,
         source: "resident"
     };
