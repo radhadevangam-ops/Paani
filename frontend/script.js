@@ -1,5 +1,5 @@
 
-const API_BASE_URL = "YOUR_FASTAPI_URL";
+const API_BASE_URL = window.location.origin;
 
 const localitySelect = document.getElementById("locality-select");
 const predictionElement = document.getElementById("prediction");
