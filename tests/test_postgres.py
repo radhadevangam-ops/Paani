@@ -1,0 +1,156 @@
+"""Optional integration tests. Only run against a disposable local paani_test database."""
+
+import os
+import secrets
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from psycopg.conninfo import conninfo_to_dict
+
+from backend import store
+from main import app
+
+dsn = os.getenv("PAANI_TEST_DSN")
+schema = Path(__file__).resolve().parents[1] / "schema.sql"
+client = TestClient(app)
+
+
+@unittest.skipUnless(dsn, "Set PAANI_TEST_DSN for the disposable local database")
+class PostgresTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        settings = conninfo_to_dict(dsn)
+        if (
+            settings.get("host") != "127.0.0.1"
+            or settings.get("dbname") != "paani_test"
+            or "hostaddr" in settings
+            or "service" in settings
+        ):
+            raise RuntimeError("Use a disposable paani_test database at 127.0.0.1.")
+        cls.key = secrets.token_urlsafe()
+        env = patch.dict(
+            os.environ, DATABASE_URL=dsn, PAANI_SSLMODE="disable", PAANI_ADMIN_KEY=cls.key
+        )
+        env.start()
+        cls.addClassCleanup(env.stop)
+        with store.connect() as db:
+            for _ in range(2):  # A second install must preserve the tables.
+                db.execute(schema.read_text(), prepare=False)
+
+    def place(self):
+        response = client.post(
+            "/localities",
+            json={"name": "Test-" + secrets.token_hex(5)},
+            headers={"X-Admin-Key": self.key},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["id"]
+
+    def setUp(self):
+        self.lid = self.place()
+        self.now = datetime.now(timezone.utc)
+        self.path = f"/localities/{self.lid}"
+
+    def post(self, dt):
+        return client.post(
+            "/reports",
+            json={
+                "locality_id": self.lid,
+                "actual_arrival": dt.isoformat(),
+                "duration_minutes": 90,
+            },
+        )
+
+    def add(self, hours_ago):
+        res = self.post(self.now - timedelta(hours=hours_ago))
+        self.assertEqual(res.status_code, 201, res.text)
+        return res.json()["report_id"]
+
+    def view(self):
+        r = client.get(self.path + "/overview")
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def seed(self):
+        self.add(48)
+        self.add(1)
+
+    def test_log_existed_before_outcome(self):
+        self.seed()
+        original = self.view()["ledger"][0]
+        self.assertEqual(original["status"], "pending")
+        actual = datetime.now(timezone.utc)
+        self.assertEqual(self.post(actual).status_code, 201)
+        first = next(r for r in self.view()["ledger"] if r["id"] == original["id"])
+        self.assertEqual(first["predicted_at"], original["predicted_at"])
+        self.assertEqual(first["status"], "matched")
+        self.assertAlmostEqual(float(first["error_hours"]), 46, places=2)
+
+    def test_backfill_is_not_credit(self):
+        self.seed()
+        self.add(0.5)
+        previous = self.view()["ledger"][-1]
+        self.assertEqual(previous["status"], "late")
+        self.assertIsNone(previous["error_hours"])
+
+    def test_nearby_reports_keep_pending(self):
+        self.seed()
+        original = self.view()["ledger"][0]
+        self.add(0.9)
+        state = self.view()
+        self.assertEqual(state["ledger"], [original])
+        self.assertEqual(state["prediction"]["observations"], 2)
+
+    def test_backdated_correction(self):
+        self.seed()
+        self.add(24)
+        self.assertEqual(self.view()["ledger"][-1]["status"], "revised")
+
+    def test_source_and_locality_isolation(self):
+        self.seed()
+        with store.connect() as db:
+            db.execute(
+                """INSERT INTO public.reports
+                (locality_id,actual_arrival,duration_minutes,source) VALUES (%s,%s,90,'simulated')""",
+                (self.lid, self.now),
+            )
+        self.assertEqual(len(self.view()["reports"]), 2)
+        self.assertEqual(len(client.get(self.path + "/reports?source=simulated").json()), 1)
+        self.assertFalse(client.get(f"/localities/{self.place()}/overview").json()["reports"])
+
+    def test_exclude_and_restore(self):
+        self.add(48)
+        rid = self.add(1)
+        path = f"/admin/{self.lid}/reports/{rid}"
+        self.assertEqual(client.patch(path, json={"excluded": True}).status_code, 403)
+        for flag, count in [(True, 1), (False, 2)]:
+            r = client.patch(path, json={"excluded": flag}, headers={"X-Admin-Key": self.key})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(len(self.view()["reports"]), count)
+
+    def test_concurrent_duplicate(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            codes = list(pool.map(lambda _: self.post(self.now).status_code, range(2)))
+        self.assertEqual(sorted(codes), [201, 409])
+        self.assertEqual(len(self.view()["reports"]), 1)
+
+    def test_rename_preserves_history(self):
+        self.seed()
+        name = "Renamed-" + secrets.token_hex(5)
+        path = f"/admin/{self.lid}/locality"
+        self.assertEqual(client.patch(path, json={"name": name}).status_code, 403)
+        renamed = client.patch(path, json={"name": name}, headers={"X-Admin-Key": self.key})
+        self.assertEqual(renamed.json(), {"name": name, "id": self.lid})
+        self.assertEqual(len(self.view()["reports"]), 2)
+
+    def test_expired_forecast_is_never_backdated(self):
+        self.add(99)
+        self.add(51)
+        self.assertEqual(self.view()["ledger"], [])
+        self.add(1)
+        self.assertEqual(self.view()["prediction"]["next_gap_hours"], 49)
+        self.assertEqual([r["status"] for r in self.view()["ledger"]], ["pending"])

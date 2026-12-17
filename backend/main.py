@@ -1,319 +1,201 @@
+"""FastAPI app for PAANI. Run from the repository root."""
 
 import os
-from datetime import datetime, timedelta
-from statistics import median
+import secrets
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
 
 import psycopg
-from psycopg.rows import dict_row
-from psycopg.errors import UniqueViolation, ForeignKeyViolation
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, Depends, Header, HTTPException
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+
+from . import store
 
 load_dotenv()
-
-DATABASE_URL = os.getenv("DATABASE_URL")
-
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL environment variable is not configured")
-
-app = FastAPI(
-    title="Paani API",
-    description="Water supply monitoring and prediction platform",
-    version="1.0.0"
-)
+app = FastAPI(title="PAANI", version="2.0.0")
+Source = Literal["resident", "simulated"]
 
 
-# PostgreSQL database connection
-def get_connection():
-    return psycopg.connect(
-        DATABASE_URL,
-        row_factory=dict_row,
-        sslmode="require"
+class Arrival(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actual_arrival: AwareDatetime
+    duration_minutes: int = Field(gt=0, le=1440, strict=True)
+
+    @field_validator("actual_arrival")
+    @classmethod
+    def normalize(cls, value):
+        utc = value.astimezone(timezone.utc)
+        if not 2000 <= utc.year <= 2100:
+            raise ValueError("Arrival is outside the supported calendar.")
+        return utc
+
+
+class SupplyReport(Arrival):
+    locality_id: int = Field(gt=0)
+    source: Literal["resident"] = "resident"
+
+
+class Replay(BaseModel):
+    reports: list[Arrival] = Field(max_length=250)
+
+
+class Locality(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class Review(BaseModel):
+    excluded: bool
+
+
+def require_admin(x_admin_key: str = Header(default="")):
+    key = os.getenv("PAANI_ADMIN_KEY", "")
+    if not key or not secrets.compare_digest(key.encode(), x_admin_key.encode()):
+        raise HTTPException(403, "A valid administrator key is required.")
+
+
+@app.exception_handler(psycopg.Error)
+async def storage_error(request, exc):
+    # Connection errors can contain server details. Do not send those to the page.
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Resident storage unavailable. Check the database connection and schema."
+        },
     )
 
 
-# Request formats
-class Locality(BaseModel):
-    name: str
-
-
-class SupplyReport(BaseModel):
-    locality_id: int
-    actual_arrival: datetime
-    duration_minutes: int = Field(gt=0)
-    source: str = "resident"
-
-
-# Home endpoint
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def home():
+    return RedirectResponse("/app/")
+
+
+@app.get("/health")
+def health():
+    resident = bool(os.getenv("DATABASE_URL"))
     return {
-        "message": "Welcome to Paani!",
-        "status": "running"
+        "status": "running",
+        "resident_configured": resident,
+        "admin_configured": resident and bool(os.getenv("PAANI_ADMIN_KEY")),
     }
 
 
-# Add a locality
-@app.post("/localities")
+@app.post("/demo/replay")
+def replay(payload: Replay):
+    # No database call and no user-supplied source. All demo records are simulated.
+    rows = [dict(item.model_dump(), source="simulated") for item in payload.reports]
+    rows.sort(key=lambda r: r["actual_arrival"], reverse=True)
+    if len({r["actual_arrival"] for r in rows}) != len(rows):
+        raise HTTPException(409, "This arrival time is already recorded.")
+    return {
+        "reports": rows,
+        "prediction": dict(store.calculate(rows), data_source="simulated"),
+        "ledger": [],
+    }
+
+
+@app.get("/localities")
+def localities():
+    with store.connect() as db:
+        return db.execute("SELECT id, name FROM public.localities ORDER BY name").fetchall()
+
+
+@app.post("/localities", dependencies=[Depends(require_admin)])
 def add_locality(locality: Locality):
     name = locality.name.strip()
-
     if not name:
-        raise HTTPException(
-            status_code=422,
-            detail="Locality name cannot be empty"
-        )
+        raise HTTPException(422, "Locality name cannot be empty.")
+    with store.connect() as db:
+        row = db.execute(
+            """INSERT INTO public.localities (name) VALUES (%s)
+                            ON CONFLICT DO NOTHING RETURNING id, name""",
+            (name,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(409, "This locality already exists.")
+        return row
 
+
+@app.patch("/admin/{lid}/locality", dependencies=[Depends(require_admin)])
+def rename_locality(lid: int, locality: Locality):
+    name = locality.name.strip()
+    if not name:
+        raise HTTPException(422, "Locality name cannot be empty.")
     try:
-        with get_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    INSERT INTO localities (name)
-                    VALUES (%s)
-                    RETURNING id
-                    """,
-                    (name,)
-                )
-                locality_id = cursor.fetchone()["id"]
-
-        return {
-            "message": "Locality added successfully",
-            "id": locality_id,
-            "name": name
-        }
-
-    except UniqueViolation:
-        raise HTTPException(
-            status_code=409,
-            detail="This locality already exists"
-        )
+        with store.connect() as db:
+            store.check_locality(db, lid, lock=True)
+            return db.execute(
+                """UPDATE public.localities SET name=%s WHERE id=%s
+                                 RETURNING id, name""",
+                (name, lid),
+            ).fetchone()
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(409, "This locality already exists.")
 
 
-# Retrieve all localities
-@app.get("/localities")
-def get_localities():
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT id, name FROM localities ORDER BY id"
-            )
-            rows = cursor.fetchall()
-
-    return rows
-
-
-# Add a water-supply report
-@app.post("/reports")
+@app.post("/reports", status_code=201)
 def add_report(report: SupplyReport):
-    try:
-        with get_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    "SELECT id FROM localities WHERE id = %s",
-                    (report.locality_id,)
-                )
+    if report.actual_arrival > datetime.now(timezone.utc):
+        raise HTTPException(422, "Please report an arrival that has already happened.")
+    with store.connect() as db:
+        report_id = store.save_report(db, report)
+    return {"report_id": report_id, "locality_id": report.locality_id}
 
-                if cursor.fetchone() is None:
-                    raise HTTPException(
-                        status_code=404,
-                        detail="Locality not found"
-                    )
 
-                cursor.execute(
-                    """
-                    INSERT INTO reports (
-                        locality_id,
-                        actual_arrival,
-                        duration_minutes,
-                        source
-                    )
-                    VALUES (%s, %s, %s, %s)
-                    RETURNING id
-                    """,
-                    (
-                        report.locality_id,
-                        report.actual_arrival,
-                        report.duration_minutes,
-                        report.source
-                    )
-                )
+@app.get("/reports")
+def reports(source: Source = "resident"):
+    with store.connect() as db:
+        return db.execute(
+            """
+            SELECT r.id, l.name AS locality, r.actual_arrival, r.duration_minutes, r.source
+            FROM public.reports r JOIN public.localities l ON r.locality_id = l.id
+            WHERE NOT r.excluded AND r.source=%s ORDER BY r.actual_arrival DESC LIMIT 250
+        """,
+            (source,),
+        ).fetchall()
 
-                report_id = cursor.fetchone()["id"]
 
+@app.get("/localities/{lid}/reports")
+def locality_reports(lid: int, source: Source = "resident"):
+    with store.connect() as db:
+        store.check_locality(db, lid)
+        return store.history(db, lid, source)
+
+
+@app.get("/localities/{lid}/prediction")
+def prediction(lid: int, source: Source = "resident"):
+    return overview(lid, source)["prediction"]
+
+
+@app.get("/localities/{lid}/overview")
+def overview(lid: int, source: Source = "resident"):
+    with store.connect() as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        store.check_locality(db, lid)
+        rows = store.history(db, lid, source)
         return {
-            "message": "Water-supply report saved successfully",
-            "report_id": report_id,
-            "locality_id": report.locality_id
+            "reports": rows,
+            "prediction": dict(store.calculate(rows), locality_id=lid, data_source=source),
+            "ledger": store.ledger(db, lid) if source == "resident" else [],
         }
 
-    except ForeignKeyViolation:
-        raise HTTPException(
-            status_code=404,
-            detail="Locality not found"
-        )
+
+@app.get("/admin/{lid}/reports", dependencies=[Depends(require_admin)])
+def review_reports(lid: int):
+    with store.connect() as db:
+        store.check_locality(db, lid)
+        return store.history(db, lid, include_excluded=True)
 
 
-# Retrieve all reports
-@app.get("/reports")
-def get_reports():
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT
-                    reports.id,
-                    localities.name AS locality,
-                    reports.actual_arrival,
-                    reports.duration_minutes,
-                    reports.source
-                FROM reports
-                JOIN localities
-                    ON reports.locality_id = localities.id
-                ORDER BY reports.id DESC
-                """
-            )
-            rows = cursor.fetchall()
-
-    return rows
+@app.patch("/admin/{lid}/reports/{report_id}", dependencies=[Depends(require_admin)])
+def review(lid: int, report_id: int, update: Review):
+    with store.connect() as db:
+        store.moderate(db, lid, report_id, update.excluded)
+    return {"report_id": report_id, "excluded": update.excluded}
 
 
-# Retrieve reports for one locality
-@app.get("/localities/{locality_id}/reports")
-def get_locality_reports(locality_id: int):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT id FROM localities WHERE id = %s",
-                (locality_id,)
-            )
-
-            if cursor.fetchone() is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Locality not found"
-                )
-
-            cursor.execute(
-                """
-                SELECT
-                    id,
-                    actual_arrival,
-                    duration_minutes,
-                    source
-                FROM reports
-                WHERE locality_id = %s
-                ORDER BY id DESC
-                """,
-                (locality_id,)
-            )
-            rows = cursor.fetchall()
-
-    return rows
-
-
-# Water-arrival prediction
-@app.get("/localities/{locality_id}/prediction")
-def predict_next_arrival(locality_id: int, source: str = "resident"):
-    with get_connection() as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT id FROM localities WHERE id = %s",
-                (locality_id,)
-            )
-
-            if cursor.fetchone() is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Locality not found"
-                )
-
-            cursor.execute(
-                """
-                SELECT DISTINCT actual_arrival
-                FROM reports
-                WHERE locality_id = %s AND source = %s
-                ORDER BY actual_arrival ASC
-                """,
-                (locality_id, source)
-            )
-            rows = cursor.fetchall()
-
-    if len(rows) < 2:
-        raise HTTPException(
-            status_code=422,
-            detail="At least two observations are required"
-        )
-
-    arrivals = [
-        row["actual_arrival"]
-        for row in rows
-    ]
-
-    intervals = []
-
-    for i in range(1, len(arrivals)):
-        difference = (
-            arrivals[i] - arrivals[i - 1]
-        ).total_seconds() / 3600
-
-        if difference > 0:
-            intervals.append(difference)
-
-    if not intervals:
-        raise HTTPException(
-            status_code=422,
-            detail="No valid arrival intervals found"
-        )
-
-    sorted_intervals = sorted(intervals)
-
-    average_hours = sum(intervals) / len(intervals)
-    median_hours = median(sorted_intervals)
-
-    variance = sum(
-        (value - average_hours) ** 2
-        for value in intervals
-    ) / len(intervals)
-
-    standard_deviation = variance ** 0.5
-
-    variability_percent = (
-        standard_deviation / average_hours * 100
-        if average_hours > 0
-        else 0
-    )
-
-    if len(arrivals) >= 20 and variability_percent <= 10:
-        reliability = "high"
-    elif len(arrivals) >= 10 and variability_percent <= 20:
-        reliability = "medium"
-    else:
-        reliability = "low"
-
-    latest_arrival = arrivals[-1]
-
-    predicted_arrival = (
-        latest_arrival + timedelta(hours=median_hours)
-    )
-
-    return {
-        "locality_id": locality_id,
-        "observations": len(arrivals),
-        "average_interval_hours": round(average_hours, 2),
-        "median_interval_hours": round(median_hours, 2),
-        "variability_percent": round(variability_percent, 2),
-        "reliability": reliability,
-        "latest_arrival": latest_arrival.isoformat(),
-        "predicted_next_arrival": predicted_arrival.isoformat(),
-        "prediction_type": "experimental",
-        "data_source": source
-    }
-
-
-from pathlib import Path
-from fastapi.staticfiles import StaticFiles
-
-frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+frontend_dir = Path(__file__).resolve().parents[1] / "frontend"
 app.mount("/app", StaticFiles(directory=frontend_dir, html=True), name="frontend")

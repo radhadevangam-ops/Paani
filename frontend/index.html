@@ -1,97 +1,166 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f7faff">
-    <title>Paani | Water Supply Tracker</title>
-    <link rel="stylesheet" href="style.css">
-</head>
-
-<body>
-    <header>
-        <nav class="navbar container">
-            <div class="logo">paani.</div>
-            <div class="nav-label">Water Supply Tracker</div>
-        </nav>
-    </header>
-
-    <main class="container">
-
-        <section class="hero">
-            <h1>Water supply overview</h1>
-            <p>Monitor arrivals and estimated supply times.</p>
-        </section>
-
-        <section class="panel">
-            <h2>Select your locality</h2>
-            <label for="locality-select">Locality</label>
-            <select id="locality-select" class="locality-select">
-                <option value="">Loading localities...</option>
-            </select>
-        </section>
-
-        <section class="panel">
-            <h2>Estimated next water arrival</h2>
-
-            <div id="prediction" class="prediction">
-                <div class="prediction-item">
-                    <span>Prediction status</span>
-                    <strong>Waiting for data</strong>
-                </div>
-            </div>
-
-            <div id="reliability" class="status">Experimental prediction</div>
-<p id="prediction-note"></p>
-        </section>
-
-        <section class="panel">
-            <h2>Recent water supply reports</h2>
-            <div id="reports" class="report-list">
-                <p>Reports will appear here.</p>
-            </div>
-        </section>
-
-        <section class="panel">
-            <h2>Contribute a report</h2>
-            <p>Report when water actually arrives in your locality.</p>
-
-            <form id="report-form" class="report-form">
-
-                <div>
-                    <label for="arrival-time">Actual arrival date and time</label>
-                    <input
-                        type="datetime-local"
-                        id="arrival-time"
-                        required
-                    >
-                </div>
-
-                <div>
-                    <label for="duration">Supply duration (minutes)</label>
-                    <input
-                        type="number"
-                        id="duration"
-                        min="1"
-                        required
-                        placeholder="Example: 120"
-                    >
-                </div>
-
-                <button type="submit" class="primary-button">
-                    Submit water arrival report
-                </button>
-
-           </form>
-<p id="report-message"></p>
-        </section>
-
-        <footer>
-            Paani · Water supply monitoring and prediction
-        </footer>
-
-    </main>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#063f50" />
+    <title>PAANI · Water supply tracker</title>
+    <link rel="stylesheet" href="style.css" />
     <script src="script.js" defer></script>
-</body>
+  </head>
+  <body>
+    <header>
+      <nav class="shell">
+        <div class="mark">
+          <svg width="30" height="36" viewBox="0 0 30 36" aria-hidden="true">
+            <path fill="#007e83" d="M15 1C11 8 1 16 1 23a14 13 0 0 0 28 0C29 16 19 8 15 1Z" />
+            <path
+              d="M5 22Q10 18 15 22T25 22"
+              fill="none"
+              stroke="#c2f8ec"
+              stroke-width="3"
+              stroke-linecap="round"
+            /></svg
+          >paani<span>.</span>
+        </div>
+        <span id="mode">Connecting…</span><a id="switch" hidden></a>
+      </nav>
+    </header>
+    <main class="shell">
+      <div class="top">
+        <div>
+          <h1>Water supply tracker</h1>
+          <p id="intro">All times in India Standard Time.</p>
+        </div>
+        <label id="picker">Locality<select id="locality-select" disabled></select></label>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+      <div class="grid" id="dashboard" hidden>
+        <section class="hero">
+          <div class="label">Next reported arrival <span id="status"></span></div>
+          <h2 id="prediction" aria-live="polite"></h2>
+          <p id="range"></p>
+          <div class="facts">
+            <div>Latest report<strong id="latest"></strong></div>
+            <div>Chosen rule<strong id="rule"></strong></div>
+            <div>Estimated gap<strong id="gap"></strong></div>
+          </div>
+          <div class="foot" id="reason"></div>
+        </section>
+        <section>
+          <h2 id="form-title">Report an arrival</h2>
+          <form id="report-form">
+            <div class="inputs">
+              <label>Arrival · IST<input id="arrival-time" type="datetime-local" required /></label>
+              <label
+                >Minutes<input
+                  id="duration"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="1440"
+                  required
+                  placeholder="90"
+              /></label>
+            </div>
+            <div class="helpers" id="helpers" hidden>
+              <span>Set gap</span><button type="button" data-gap="24">+24 h</button
+              ><button type="button" data-gap="48">+48 h</button
+              ><button type="button" id="reset-demo">Reset</button>
+            </div>
+            <button id="save" type="submit" class="primary">Save report</button>
+            <p id="report-message" role="status"></p>
+          </form>
+        </section>
+        <section class="compare">
+          <div class="row">
+            <h2>Forecast checks</h2>
+            <span class="count" id="count"></span>
+          </div>
+          <p class="sub">Average absolute error in hours · lower is better</p>
+          <div id="scores"></div>
+          <p class="explain" id="worst"></p>
+          <details id="detail">
+            <summary>See each prediction and outcome</summary>
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Arrival</th>
+                    <th>Rule</th>
+                    <th>Estimate</th>
+                    <th>Actual gap</th>
+                    <th>Error</th>
+                  </tr>
+                </thead>
+                <tbody id="trials"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Arrival history</h2>
+            <span class="count" id="n"></span>
+          </div>
+          <p class="sub" id="history-note"></p>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Arrival · IST</th>
+                  <th>Duration</th>
+                  <th>Gap</th>
+                </tr>
+              </thead>
+              <tbody id="reports"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="wide" id="saved" hidden>
+          <h2>Saved forecasts</h2>
+          <p class="sub">
+            Only reports of arrivals after the issue time can be scored. Each outcome is the next
+            eligible report received.
+          </p>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Issued · IST</th>
+                  <th>Predicted</th>
+                  <th>Reported</th>
+                  <th>State</th>
+                  <th>Error</th>
+                </tr>
+              </thead>
+              <tbody id="ledger"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <details class="notes">
+        <summary>How the estimates work</summary>
+        <p>
+          PAANI groups reports up to 15 minutes after each group’s first arrival. Each check compares
+          three rules using only earlier gaps. The median is used for the first five checks. Later the
+          rule with the lowest average error on previous checks is used. The selected rule can change.
+        </p>
+        <p>
+          A range uses the 80th percentile of previous absolute errors. We hide it with fewer than five
+          checks or a zero width. It cannot guarantee future coverage. A gap in reports does not prove
+          that supply stopped.
+        </p>
+        <p>
+          Historical checks replay the timeline by arrival time. Late submissions may change the replay.
+          Only a saved forecast shows what was actually issued at the time. Duration is recorded for
+          context and does not set the prediction.
+        </p>
+      </details>
+      <footer>
+        PAANI · Experimental estimates · All times IST
+        <a href="admin.html" id="admin" hidden>Manage localities</a>
+      </footer>
+    </main>
+  </body>
 </html>
