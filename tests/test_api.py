@@ -18,6 +18,16 @@ class ReplayTests(unittest.TestCase):
         self.assertIn("Water supply tracker", client.get("/app/").text)
         self.assertEqual(client.get("/app/script.js").status_code, 200)
 
+    def test_dashboard_assets_refresh_after_release(self):
+        html = client.get("/app/").text
+        for file in ("script.js", "style.css"):
+            self.assertIn(f'{file}?v={app.version}"', html)
+        for file in ("", "admin.html", "script.js", "style.css"):
+            response = client.get("/app/" + file + "?v=" + app.version)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("no-cache", response.headers["cache-control"])
+        self.assertIn("reset-demo", client.get("/app/script.js?v=" + app.version).text)
+
     def test_form_controls_do_not_hide_the_browser_reset_method(self):
         # An input or button with id/name "reset" masks form.reset() in the browser.
         conflicts = []

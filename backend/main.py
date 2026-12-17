@@ -16,7 +16,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from . import store
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.0.0")
+app = FastAPI(title="PAANI", version="2.0.1")
 Source = Literal["resident", "simulated"]
 
 
@@ -197,5 +197,13 @@ def review(lid: int, report_id: int, update: Review):
     return {"report_id": report_id, "excluded": update.excluded}
 
 
+class DashboardFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        # Keep local copies, but check for a new version before reusing them.
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
 frontend_dir = Path(__file__).resolve().parents[1] / "frontend"
-app.mount("/app", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+app.mount("/app", DashboardFiles(directory=frontend_dir, html=True), name="frontend")
