@@ -6,7 +6,7 @@ import psycopg
 from fastapi import HTTPException
 from psycopg.rows import dict_row
 
-from .forecast import forecast, GROUP
+from .forecast import GROUP, HALF_MINUTE, empty_summary, forecast, score
 
 
 def connect():
@@ -47,20 +47,59 @@ def calculate(rows):
 
 
 def ledger(db, lid):
-    # Keep the prediction as issued. Only an outcome observed after issue is scored.
-    return db.execute(
+    # Preserve forecasts as issued, but hide moderated arrival times in either role.
+    rows = db.execute(
         """
-        SELECT f.id, f.issued_at, f.based_on, f.predicted_at, f.method, f.status,
+        SELECT f.id, f.issued_at, f.predicted_at, f.method, f.status,
                f.window_start, f.window_end, r.actual_arrival,
-               CASE WHEN f.status = 'matched' THEN
-                 round(abs(extract(epoch FROM (r.actual_arrival - f.predicted_at))) / 3600, 3)
-               END AS error_hours
+               CASE WHEN EXISTS (
+                 SELECT 1 FROM public.reports b
+                 WHERE b.locality_id = f.locality_id AND b.source = 'resident'
+                   AND NOT b.excluded AND b.actual_arrival = f.based_on
+               ) THEN f.based_on END AS based_on
         FROM public.paani_forecasts f
         LEFT JOIN public.reports r ON r.id = f.outcome_report_id
+          AND r.locality_id = f.locality_id AND r.source = 'resident'
+          AND NOT r.excluded AND f.status IN ('matched', 'late')
         WHERE f.locality_id = %s ORDER BY f.id DESC LIMIT 25
     """,
         (lid,),
     ).fetchall()
+    for row in rows:
+        actual = row["actual_arrival"]
+        if (
+            row["status"] == "matched" and actual is not None
+            and actual > row["issued_at"] and row["predicted_at"] > row["issued_at"]
+        ):
+            row.update(score(row["predicted_at"] - actual))
+        else:
+            # Status 'late' is a backfilled report, not a late prediction.
+            row.update(error_hours=None, signed_error_hours=None, direction=None)
+    return rows
+
+
+def ledger_summary(db, lid):
+    """All prospective matches in one locality, independent of the 25-row display."""
+    return db.execute(
+        """
+        WITH matches AS (
+            SELECT f.predicted_at - r.actual_arrival AS delta
+            FROM public.paani_forecasts f
+            JOIN public.reports r ON r.id = f.outcome_report_id
+            WHERE f.locality_id = %s AND r.locality_id = f.locality_id
+              AND f.status = 'matched' AND r.source = 'resident' AND NOT r.excluded
+              AND r.actual_arrival > f.issued_at AND f.predicted_at > f.issued_at
+        )
+        SELECT count(*) AS count,
+               count(*) FILTER (WHERE delta <= %s) AS early,
+               count(*) FILTER (WHERE delta >= %s) AS late,
+               count(*) FILTER (WHERE delta > %s AND delta < %s) AS on_time,
+               round(avg(abs(extract(epoch FROM delta))) / 3600, 3)::float8 AS mae_hours,
+               round(max(abs(extract(epoch FROM delta))) / 3600, 3)::float8 AS worst_error_hours
+        FROM matches
+        """,
+        (lid, -HALF_MINUTE, HALF_MINUTE, -HALF_MINUTE, HALF_MINUTE),
+    ).fetchone()
 
 
 def issue(db, lid, prediction):
@@ -87,16 +126,21 @@ def issue(db, lid, prediction):
     )
 
 
-def save_report(db, report):
-    lid = report.locality_id
-    check_locality(db, lid, lock=True)  # Serialize reports for this locality only.
-    arrival = report.actual_arrival
+def require_unused_time(db, lid, arrival):
+    # Both callers hold the locality lock. A replacement may exist at restore time.
     if db.execute(
         """SELECT id FROM public.reports WHERE locality_id=%s
                      AND source='resident' AND actual_arrival=%s AND NOT excluded""",
         (lid, arrival),
     ).fetchone():
         raise HTTPException(409, "This arrival time is already recorded.")
+
+
+def save_report(db, report):
+    lid = report.locality_id
+    check_locality(db, lid, lock=True)  # Serialize reports for this locality only.
+    arrival = report.actual_arrival
+    require_unused_time(db, lid, arrival)
     row = db.execute(
         """
         INSERT INTO public.reports (locality_id, actual_arrival, duration_minutes,
@@ -131,7 +175,7 @@ def save_report(db, report):
 def moderate(db, lid, report_id, excluded):
     check_locality(db, lid, lock=True)
     row = db.execute(
-        """SELECT excluded FROM public.reports
+        """SELECT excluded, actual_arrival FROM public.reports
                         WHERE id=%s AND locality_id=%s AND source='resident'""",
         (report_id, lid),
     ).fetchone()
@@ -139,6 +183,8 @@ def moderate(db, lid, report_id, excluded):
         raise HTTPException(404, "Resident report not found.")
     if row["excluded"] == excluded:
         return
+    if not excluded:
+        require_unused_time(db, lid, row["actual_arrival"])
     db.execute("UPDATE public.reports SET excluded=%s WHERE id=%s", (excluded, report_id))
     # Never rewrite old predictions. Retire open or invalidated checks explicitly.
     db.execute(

@@ -5,43 +5,95 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#063f50" />
     <title>PAANI · Water supply tracker</title>
-    <link rel="stylesheet" href="frontend/style.css?v=2.0.1" />
+    <link rel="stylesheet" href="frontend/style.css?v=2.1.0" />
     <style>
-      body { min-height: 100svh; display: grid; align-items: center; }
-      main.shell { max-width: 640px; padding: 44px 0; }
-      .mark { font-size: 38px; }
-      h1 { margin: 24px 0 12px; }
-      p { color: var(--muted); max-width: 55ch; }
-      .choices { display: grid; gap: 14px; margin: 30px 0 22px; }
-      .choices a { display: block; padding: 21px 24px; border-radius: 16px;
-        color: var(--ink); background: white; border: 1px solid var(--fine);
-        font-size: 20px; text-decoration: none; }
-      .choices a:first-child { background: var(--sea); color: white; }
-      .choices a:hover { border-color: var(--teal); }
-      .choices a:hover strong { text-decoration: underline; text-underline-offset: 4px; }
-      .choices small { display: block; color: var(--muted); margin-top: 6px;
-        font-size: 15px; font-weight: normal; }
-      .choices a:first-child small { color: var(--mint); }
-      .arrow { float: right; margin-left: 12px; }
+      body {
+        min-height: 100svh;
+        display: grid;
+        align-items: center;
+      }
+      main.shell {
+        max-width: 640px;
+        padding: 44px 0;
+      }
+      .mark {
+        font-size: 38px;
+      }
+      h1 {
+        margin: 24px 0 12px;
+      }
+      p {
+        color: var(--muted);
+        max-width: 55ch;
+      }
+      .choices {
+        display: grid;
+        gap: 14px;
+        margin: 30px 0 22px;
+      }
+      .choices a {
+        display: block;
+        padding: 21px 24px;
+        border-radius: 16px;
+        color: var(--ink);
+        background: white;
+        border: 1px solid var(--fine);
+        font-size: 20px;
+        text-decoration: none;
+      }
+      .choices a:first-child {
+        background: var(--sea);
+        color: white;
+      }
+      .choices a:hover {
+        border-color: var(--teal);
+      }
+      .choices a:hover strong {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .choices small {
+        display: block;
+        color: var(--muted);
+        margin-top: 6px;
+        font-size: 15px;
+        font-weight: normal;
+      }
+      .choices a:first-child small {
+        color: var(--mint);
+      }
+      .choices small {
+        background: none;
+        padding: 0;
+      }
     </style>
   </head>
   <body>
     <main class="shell">
-      <div class="mark">paani<span>.</span></div>
+      <div class="mark">
+        <img src="frontend/drop.svg" alt="" width="32" height="39" />paani<span>.</span>
+      </div>
       <h1>Water supply tracker</h1>
-      <p>PAANI uses the gaps between reported arrivals to estimate when water might come next.
-        A missing report can make the gap look longer.</p>
+      <p>
+        PAANI uses the gaps between reported arrivals to estimate when water might come next. A missing
+        report can make the gap look longer.
+      </p>
       <div class="choices">
-        <a href="https://paani-yjo1.onrender.com/app/?demo=1">
-          <span class="arrow" aria-hidden="true">→</span><strong>Try the simulation</strong>
-          <small>Change a test arrival and see how far the estimate misses. Test reports stay separate from resident data.</small>
-        </a>
         <a href="https://paani-yjo1.onrender.com/app/">
-          <span class="arrow" aria-hidden="true">→</span><strong>Open resident reports</strong>
+          <strong>Open resident reports</strong>
           <small>View your locality’s history or record an actual water arrival.</small>
         </a>
+        <a href="https://paani-yjo1.onrender.com/app/?demo=1">
+          <strong>Try the simulation</strong>
+          <small
+            >Change a test arrival and see how far the estimate misses. Test reports stay separate from
+            resident data.</small
+          >
+        </a>
       </div>
-      <a href="https://github.com/radhadevangam-ops/Paani#how-the-forecast-works">How the forecast works</a>
+      <a href="https://github.com/radhadevangam-ops/Paani#how-the-forecast-works"
+        >How the forecast works</a
+      >
     </main>
   </body>
 </html>

@@ -1,327 +1,778 @@
+"use strict";
 const $ = (id) => document.getElementById(id);
-const rules = { median: "Median", mean: "Mean", last_interval: "Last gap", policy: "PAANI" };
-const hours = (value) => (value == null ? "—" : Number(Number(value).toFixed(2)) + " h");
-const fmt = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: true,
-  timeZone: "Asia/Kolkata",
-});
-const time = (value) =>
-  value
-    ? fmt
-        .format(new Date(value))
-        .replace(" at ", ", ")
-        .replace(/(am|pm)/, (x) => x.toUpperCase())
-    : "—";
-const inputTime = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 16);
 const set = (id, value) => {
   $(id).textContent = value;
 };
-const elm = (name, value) => Object.assign(document.createElement(name), { textContent: value });
+const node = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 const select = $("locality-select");
-let demo,
-  state,
-  busy = false;
+const form = $("report-form");
+const input = $("arrival-time");
+const requestedDemo = new URLSearchParams(location.search).get("demo") === "1";
+const HOUR = 3600000;
+const WEEK = 7 * 24 * HOUR;
+const demoKey = "paani-demo-v2";
+const receiptsKey = "paani-receipts-v1";
 const scenarios = {
-  start: ["Start with 3 arrivals", [24, 24]],
-  original: ["Original example · 3 arrivals", [48, 50]],
-  miss: ["One long gap · 8 arrivals", [24, 24, 48, 24, 24, 24, 24]],
-  mixed: ["Variable gaps · 9 arrivals", [24, 26, 20, 28, 21, 27, 22, 24]],
-  trend: ["Growing gaps · 9 arrivals", [20, 22, 24, 26, 28, 30, 32, 34]],
-  empty: ["Start empty", []],
+  start: ["Start with 3 arrivals", "3 సరఫరాలతో మొదలు", [24, 24]],
+  original: ["Original example", "మొదటి ఉదాహరణ", [48, 50]],
+  miss: ["One long gap", "ఒక పెద్ద విరామం", [24, 24, 48, 24, 24, 24, 24]],
+  mixed: ["Variable gaps", "మారే విరామాలు", [24, 26, 20, 28, 21, 27, 22, 24]],
+  trend: ["Growing gaps", "పెరిగే విరామాలు", [20, 22, 24, 26, 28, 30, 32, 34]],
+  empty: ["Start empty", "ఖాళీగా మొదలు", []],
 };
-
-async function api(path, body) {
-  const res = await fetch(
-    path,
-    body
-      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
-      : { cache: "no-store" },
+let telugu = false;
+try {
+  telugu = localStorage.getItem("paani-language") === "te";
+} catch {}
+const t = (en, te) => (telugu ? te : en);
+let demo = requestedDemo,
+  busy = false,
+  config,
+  state,
+  places = [],
+  lastRead,
+  pending;
+let receipts = [];
+let autoTime = true;
+function readSession(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+function writeSession(key, value) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+const storedReceipts = readSession(receiptsKey);
+if (Array.isArray(storedReceipts))
+  receipts = storedReceipts.filter((r) => r && Number.isInteger(r.report_id));
+const istDate = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+});
+const istFull = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+const istTelugu = new Intl.DateTimeFormat("te-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+const istClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+const clock = (value) => istClock.format(new Date(value));
+const date = (value, year = false) =>
+  (telugu ? istTelugu : year ? istFull : istDate).format(new Date(value));
+const stamp = (value) => (value ? date(value) + " · " + clock(value) : "—");
+const localInput = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 16);
+const hours = (x) =>
+  x == null
+    ? "—"
+    : x > 0 && x < 0.01
+      ? t("< 1 min", "< 1 నిమి")
+      : Number(x.toFixed(2)) + t(" h", " గం.");
+const minutes = (n) => (n == null ? "—" : n + t(" min", " నిమి."));
+const rule = (key) =>
+  ({
+    median: t("Median", "మధ్యగతం"),
+    mean: t("Mean", "సగటు"),
+    last_interval: t("Last gap", "చివరి విరామం"),
+    policy: "PAANI",
+  })[key];
+const area = (p) =>
+  ["string", "Pilot area"].includes(p.name) ? t("Pilot area", "ప్రయోగ ప్రాంతం") : p.name;
+const direction = (key) =>
+  ({
+    early: t("early", "ముందు"),
+    late: t("late", "ఆలస్యం"),
+    on_time: t("On time", "సమయానికి"),
+  })[key];
+const errorText = (item) =>
+  !item.direction
+    ? "—"
+    : item.direction === "on_time"
+      ? direction(item.direction)
+      : hours(item.error_hours) + " " + direction(item.direction);
+function setLabels() {
+  document.documentElement.lang = t("en", "te");
+  document.querySelectorAll("[data-te]").forEach((el) => {
+    el.dataset.en ??= el.textContent;
+    el.textContent = t(el.dataset.en, el.dataset.te);
+  });
+  set("language", t("తెలుగు", "English"));
+  $("language").lang = t("te", "en");
+  $("duration").placeholder = t("e.g. 30", "ఉదా. 30");
+  $("guide").setAttribute("aria-label", t("How it works", "ఇది ఎలా పనిచేస్తుంది"));
+  $("dismiss").setAttribute("aria-label", t("Close", "మూసివేయండి"));
+  $("refresh").setAttribute("aria-label", t("Refresh reports", "తాజా వివరాలు"));
+  $("refresh").title = $("refresh").getAttribute("aria-label");
+  document.title =
+    "PAANI · " + (demo ? t("Simulation", "నమూనా") : t("Water supply tracker", "నీటి సరఫరా వివరాలు"));
+  if (!config) {
+    set("mode", t("Connecting…", "కనెక్ట్ అవుతోంది…"));
+    if (demo) {
+      $("switch").href = "./";
+      set("switch-label", t("Resident view", "నివాసుల కోసం"));
+    }
+    return;
+  }
+  set("switch-label", demo ? t("Resident view", "నివాసుల కోసం") : t("Try simulation", "నమూనా చూడండి"));
+  set(
+    "mode",
+    demo
+      ? t("Simulation · Test data", "నమూనా · పరీక్ష డేటా")
+      : t("Resident reports", "నివాసుల నివేదికలు"),
   );
-  const data = await res.json();
-  if (!res.ok)
-    throw Error(typeof data.detail === "string" ? data.detail : "Check the arrival time and duration.");
-  return data;
+  set("pick-label", demo ? t("Test scenario", "ఉదాహరణ") : t("Locality", "ప్రాంతం"));
+  set(
+    "form-title",
+    demo
+      ? t("Add a test arrival", "నమూనా సరఫరా")
+      : t("Report an arrival", "నీరు వచ్చినట్లు నమోదు చేయండి"),
+  );
+  set(
+    "submit-label",
+    demo ? t("Add simulated report", "నమూనా చేర్చండి") : t("Submit report", "నివేదిక పంపండి"),
+  );
+  set(
+    "form-note",
+    demo
+      ? t("Test reports stay out of public history.", "నమూనాలు ప్రజల నివేదికల్లో చేరవు.")
+      : t("When did water start flowing in your area?", "మీ ప్రాంతంలో నీరు ఎప్పుడు రావడం మొదలైంది?"),
+  );
+  set(
+    "first",
+    demo
+      ? t("Add a test arrival to start this simulation.", "పరీక్ష కోసం నమూనా చేర్చండి.")
+      : t(
+          "The first report from this area will appear here.",
+          "మీ ప్రాంతం నుంచి తొలి నివేదిక ఇక్కడ కనిపిస్తుంది.",
+        ),
+  );
+  if (demo) {
+    for (const opt of select.options) opt.textContent = scenarios[opt.value][telugu ? 1 : 0];
+  } else {
+    for (const [i, p] of places.entries()) select.options[i].textContent = area(p);
+    if (places.length === 1) set("single", area(places[0]));
+  }
 }
 
+async function api(path, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 65000);
+  let response, data;
+  try {
+    response = await fetch(path, {
+      cache: "no-store",
+      signal: controller.signal,
+      ...(body
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {}),
+    });
+    data = await response.json();
+  } catch {
+    throw Error(
+      body && path.startsWith("/reports")
+        ? t(
+            "Could not confirm the change. Refresh the history before trying again.",
+            "మార్పు జరిగిందో తెలియలేదు. మళ్లీ పంపే ముందు చరిత్రను చూడండి.",
+          )
+        : t(
+            "Could not connect to PAANI. Check your connection and try again.",
+            "కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి.",
+          ),
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    const te = {
+      404: "వివరాలు అందుబాటులో లేవు. రద్దు సమయం ముగిసి ఉండొచ్చు.",
+      409: "ఈ సమయం ఇప్పటికే నమోదైంది.",
+      422: "సమయం, తేదీ, నిమిషాలను తనిఖీ చేయండి.",
+      429: "కొద్దిసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
+    };
+    throw Object.assign(
+      Error(
+        t(
+          typeof data.detail === "string" ? data.detail : "Could not load reports.",
+          te[response.status] || "వివరాలు అందుబాటులో లేవు. మళ్లీ ప్రయత్నించండి.",
+        ),
+      ),
+      { status: response.status },
+    );
+  }
+  return data;
+}
 function seed(key) {
   if (key === "empty") return [];
   let ms = Date.parse(key === "original" ? "2026-12-12T06:00:00+05:30" : "2026-12-01T06:00:00+05:30");
-  return [0, ...scenarios[key][1]].map((gap, index) => ({
-    actual_arrival: new Date((ms += gap * 3600000)).toISOString(),
-    duration_minutes: key === "original" && index < 2 ? 60 : 90,
+  return [0, ...scenarios[key][2]].map((gap, i) => ({
+    actual_arrival: new Date((ms += gap * HOUR)).toISOString(),
+    duration_minutes: key === "original" && i < 2 ? 60 : 90,
   }));
 }
-
 function fill(gap) {
-  const latest = state.reports[0]?.actual_arrival;
-  $("arrival-time").value = latest ? inputTime(Date.parse(latest) + gap * 3600000) : "2026-12-01T06:00";
-  $("duration").value = 90;
+  if (demo) {
+    const latest = state.reports[0]?.actual_arrival;
+    input.value = latest ? localInput(Date.parse(latest) + gap * HOUR) : "2026-12-01T06:00";
+    $("duration").value = 90;
+  } else {
+    bounds();
+    autoTime = true;
+    input.value = localInput(Date.now());
+  }
+}
+function bounds() {
+  if (demo) return;
+  input.min = localInput(Date.now() - WEEK + 59999);
+  input.max = localInput(Date.now());
+}
+function message(value = "", error = false) {
+  set("report-message", value);
+  $("report-message").classList.toggle("error", error);
+}
+function warn(error) {
+  set("warning", error.message);
+  $("notice").hidden = false;
+}
+function lock(on) {
+  busy = on;
+  for (const el of [
+    select,
+    $("refresh"),
+    $("retry"),
+    $("lang"),
+    ...form.elements,
+    ...document.querySelectorAll("#receipts button"),
+  ])
+    el.disabled = on;
+  $("dashboard").setAttribute("aria-busy", String(on));
 }
 
+function drawEstimate(p) {
+  const when = p.predicted_next_arrival;
+  const range = p.prediction_window_start;
+  const expired = !demo && when && Date.parse(p.prediction_window_end || when) <= Date.now();
+  const collapsed = p.backtest_count >= 5 && !range;
+  const timed = Boolean(when && !expired && !collapsed);
+  $("prediction").classList.toggle("has-time", timed);
+  $("progress").hidden = p.observations >= 2;
+  $("progress").classList.toggle("partial", p.observations === 1);
+  set("stage", t(p.observations + " of 2 arrivals", "2లో " + p.observations + " నమోదయ్యాయి"));
+  set("day", "");
+  if (!when) {
+    set(
+      "prediction",
+      p.observations
+        ? t("One more arrival", "మరోసారి నమోదు కావాలి")
+        : t("Waiting for reports", "నివేదికల కోసం వేచి ఉన్నాం"),
+    );
+    set(
+      "range",
+      p.observations
+        ? t(
+            "A different supply event will give us the first estimate.",
+            "మరోసారి నీరు వచ్చినపుడు మొదటి అంచనా తెలుస్తుంది.",
+          )
+        : t(
+            "We need two separate water arrivals to estimate the next one.",
+            "తదుపరి అంచనాకు రెండు వేర్వేరు సరఫరాల వివరాలు కావాలి.",
+          ),
+    );
+  } else if (expired) {
+    set("prediction", t("Estimate passed", "అంచనా సమయం దాటింది"));
+    set(
+      "range",
+      t(
+        "No new arrival has been reported. Water may have arrived without a report.",
+        "కొత్త నివేదిక లేదు. ఎవరూ నమోదు చేయకపోయినా నీరు వచ్చి ఉండొచ్చు.",
+      ),
+    );
+  } else if (collapsed) {
+    set("prediction", t("Around ", "సుమారు ") + date(when, true));
+    set(
+      "range",
+      t(
+        "Past errors give no useful time range. The exact time is uncertain.",
+        "గత పొరపాట్లతో స్పష్టమైన పరిధి తెలియలేదు. సమయం ఖచ్చితంగా చెప్పలేం.",
+      ),
+    );
+  } else {
+    set("prediction", clock(when));
+    set("day", date(when, true) + " · IST");
+    if (range) {
+      const end = p.prediction_window_end;
+      const startText = date(range, true) === date(when, true) ? clock(range) : stamp(range);
+      const endText = date(end, true) === date(when, true) ? clock(end) : stamp(end);
+      set("range", t("Estimated window ", "అంచనా పరిధి ") + startText + " – " + endText);
+    } else {
+      set(
+        "range",
+        t(
+          "Early estimate. We need more reports to show a time range.",
+          "తొలి అంచనా మాత్రమే. పరిధికి మరిన్ని నివేదికలు కావాలి.",
+        ),
+      );
+    }
+  }
+  set("latest", p.latest_arrival ? stamp(p.latest_arrival) : t("No reports", "వివరాలు లేవు"));
+  set("gap", hours(p.next_gap_hours));
+  set("events", String(p.observations));
+}
 function row(id, cells) {
   const tr = document.createElement("tr");
-  for (const cell of cells) tr.append(elm("td", cell));
+  for (const cell of cells) tr.append(node("td", cell));
   $(id).append(tr);
 }
-
-function showScores(p) {
-  const count = p.backtest_count;
-  set("count", count + (count === 1 ? " check" : " checks"));
-  $("scores").replaceChildren();
-  $("trials").replaceChildren();
-  $("detail").hidden = !count;
-  if (!count) {
-    set(
-      "worst",
-      "The first check needs four separate arrivals. Two gaps set the estimate and the third tests it.",
-    );
-    return;
-  }
-  const results = p.backtest_mae_hours;
-  const max = Math.max(...Object.values(results), 0.001);
-  for (const [key, title] of Object.entries(rules)) {
-    const score = document.createElement("div");
-    score.className = "score";
-    const track = document.createElement("div");
-    track.className = "track";
-    const bar = document.createElement("div");
-    bar.className = "bar";
-    bar.style.width = (results[key] / max) * 100 + "%";
-    track.append(bar);
-    score.append(elm("span", title), track, elm("strong", hours(results[key])));
-    $("scores").append(score);
-  }
-  const worst = p.trials.reduce((a, b) => (b.error_hours > a.error_hours ? b : a));
-  set(
-    "worst",
-    "Largest PAANI error · " +
-      hours(worst.error_hours) +
-      " · Estimated " +
-      hours(worst.predicted_hours) +
-      ", observed " +
-      hours(worst.actual_hours) +
-      ".",
-  );
-  for (const t of p.trials)
-    row("trials", [
-      "#" + t.report_number,
-      rules[t.method],
-      hours(t.predicted_hours),
-      hours(t.actual_hours),
-      hours(t.error_hours),
-    ]);
-}
-
-function render(data) {
-  state = data;
-  const { prediction: p, reports, ledger } = data;
-  const past =
-    !demo &&
-    p.predicted_next_arrival &&
-    Date.parse(p.prediction_window_end || p.predicted_next_arrival) <= Date.now();
-  const collapsed = p.backtest_count >= 5 && !p.prediction_window_start;
-  const dateOnly = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "Asia/Kolkata",
-  });
-  const rangeLabel = p.prediction_window_start
-    ? time(p.prediction_window_start) + " – " + time(p.prediction_window_end)
-    : "";
-  set(
-    "prediction",
-    past
-      ? "Waiting for a new report"
-      : collapsed
-        ? "Around " + dateOnly.format(new Date(p.predicted_next_arrival))
-        : p.prediction_window_start
-          ? rangeLabel
-          : p.predicted_next_arrival
-            ? time(p.predicted_next_arrival)
-            : "More reports needed",
-  );
-  $("prediction").classList.toggle("interval", Boolean(rangeLabel && !past));
-  set("status", past ? "Expired" : p.prediction_window_start ? "Provisional range" : "No range");
-  set(
-    "range",
-    past
-      ? "The previous estimate has passed."
-      : collapsed
-        ? "Timing uncertain. The past errors give a zero-width range, so it is hidden."
-        : p.prediction_window_start
-          ? "Based on earlier errors. Future timings can fall outside this range."
-          : p.window_note,
-  );
-  set("latest", time(p.latest_arrival));
-  set("rule", rules[p.forecast_method] || "—");
-  set("gap", hours(p.next_gap_hours));
-  set(
-    "reason",
-    p.observations < 2
-      ? "Each neighbourhood has its own report history."
-      : p.backtest_count >= 5
-        ? "Lowest average error on earlier checks. An unreported arrival can make a gap look longer."
-        : "Median used until five checks. Missing reports can make gaps look longer.",
-  );
-  showScores(p);
-  set("n", reports.length + (reports.length === 1 ? " report" : " reports"));
-  set("history-note", p.observations + " separate arrivals · 15-minute groups · Raw gaps below.");
+function drawHistory(reports) {
+  set("count", reports.length);
   $("reports").replaceChildren();
+  $("no-reports").hidden = Boolean(reports.length);
+  $("arrivals-list").hidden = !reports.length;
   reports.forEach((r, i) =>
     row("reports", [
-      time(r.actual_arrival),
-      r.duration_minutes + " min",
+      date(r.actual_arrival, true),
+      clock(r.actual_arrival),
+      minutes(r.duration_minutes),
       i + 1 < reports.length
-        ? hours((Date.parse(r.actual_arrival) - Date.parse(reports[i + 1].actual_arrival)) / 3600000)
+        ? hours((Date.parse(r.actual_arrival) - Date.parse(reports[i + 1].actual_arrival)) / HOUR)
         : "—",
     ]),
   );
-  $("saved").hidden = demo;
-  $("ledger").replaceChildren();
-  for (const f of ledger)
-    row("ledger", [
-      time(f.issued_at),
-      time(f.predicted_at),
-      time(f.actual_arrival),
-      f.status,
-      hours(f.error_hours),
-    ]);
-  if (!demo && !ledger.length) row("ledger", ["No saved forecasts yet.", "", "", "", ""]);
-  $("dashboard").hidden = false;
-  if (demo) fill(24);
-  else {
-    $("report-form").reset();
-    $("arrival-time").max = inputTime(Date.now());
+  set(
+    "history-note",
+    t(
+      "Showing up to 250 reports. Reports within 15 minutes of the first in each group count as one arrival.",
+      "తాజా 250 నివేదికల వరకు ఇక్కడ కనిపిస్తాయి. మొదటి నివేదిక నుంచి 15 నిమిషాల్లో వచ్చినవి ఒకే సరఫరాగా లెక్కిస్తాం.",
+    ),
+  );
+}
+function stats(id, summary) {
+  $(id).replaceChildren();
+  if (!summary?.count) return;
+  for (const [label, value] of [
+    [t("Scored", "పరీక్షలు"), summary.count],
+    [t("Forecast early", "ముందు"), summary.early],
+    [t("On time", "సమయానికి"), summary.on_time],
+    [t("Forecast late", "ఆలస్యం"), summary.late],
+    [t("Mean absolute error", "సగటు తేడా"), hours(summary.mae_hours)],
+    [t("Largest miss", "గరిష్ఠ తేడా"), hours(summary.worst_error_hours)],
+  ]) {
+    const cell = node("div", label);
+    cell.append(node("strong", value));
+    $(id).append(cell);
   }
+}
+function drawChecks(p) {
+  const count = p.backtest_count;
+  $("scores").replaceChildren();
+  $("trials").replaceChildren();
+  $("detail").hidden = !count;
+  stats("replay-summary", p.backtest_summary);
+  const chosen = p.forecast_method
+    ? t("Current rule · ", "ప్రస్తుత పద్ధతి · ") + rule(p.forecast_method) + ". "
+    : "";
+  set(
+    "checks-note",
+    chosen +
+      (count
+        ? t(
+            "These checks replay earlier arrivals in time order. The bars show average error in hours. Shorter is better.",
+            "గత నివేదికలను సమయ క్రమంలో పరీక్షించాం. తక్కువ సగటు పొరపాటు ఉన్న పద్ధతి మెరుగైనది.",
+          )
+        : t(
+            "The first check needs four separate arrivals. Two gaps set the estimate and the third tests it.",
+            "తొలి పరీక్షకు నాలుగు వేర్వేరు సరఫరాలు కావాలి. రెండు విరామాలతో అంచనా వేసి, మూడో దానితో పరీక్షిస్తాం.",
+          )),
+  );
+  if (!count) return;
+  const results = p.backtest_mae_hours;
+  const max = Math.max(0.001, ...Object.values(results));
+  for (const key of ["policy", "median", "mean", "last_interval"]) {
+    const block = document.createElement("div");
+    block.className = "score";
+    const bar = document.createElement("progress");
+    bar.max = max;
+    bar.value = results[key];
+    bar.setAttribute("aria-hidden", "true");
+    block.append(node("span", rule(key)), bar, node("strong", hours(results[key])));
+    $("scores").append(block);
+  }
+  for (const trial of p.trials)
+    row("trials", [
+      "#" + trial.report_number,
+      rule(trial.method),
+      hours(trial.predicted_hours),
+      hours(trial.actual_hours),
+      errorText(trial),
+    ]);
+}
+function drawLedger(data) {
+  stats("ledger-summary", data.ledger_summary);
+  $("ledger").replaceChildren();
+  $("ledger-table").hidden = !data.ledger.length;
+  set(
+    "saved-note",
+    data.ledger.length
+      ? t(
+          "Only forecasts issued before the reported arrival are scored. Totals include all eligible matches. The table shows the latest 25 forecasts.",
+          "నీరు రాకముందే వేసిన అంచనాలను మాత్రమే లెక్కిస్తాం. పట్టికలో తాజా 25 అంచనాలు, పైన అన్ని ఫలితాలు కనిపిస్తాయి.",
+        )
+      : t(
+          "No forecasts saved yet. After two arrivals, PAANI saves its next estimate if that time is still ahead.",
+          "ఇంకా అంచనాలు లేవు. రెండుసార్లు నీరు వచ్చిన తర్వాత, తదుపరి అంచనా భవిష్యత్తులో ఉంటే దాన్ని భద్రపరుస్తాం.",
+        ),
+  );
+  const labels = {
+    pending: t("Waiting", "వేచి ఉన్నాం"),
+    matched: t("Matched", "పోల్చాం"),
+    late: t("Backfilled", "తరువాత నమోదు"),
+    revised: t("Revised", "సవరణ"),
+    excluded: t("Excluded", "తొలగించాం"),
+  };
+  for (const f of data.ledger)
+    row("ledger", [
+      stamp(f.issued_at),
+      stamp(f.predicted_at),
+      stamp(f.actual_arrival),
+      labels[f.status],
+      errorText(f),
+    ]);
+}
+function render(data) {
+  state = data;
+  drawEstimate(data.prediction);
+  drawHistory(data.reports);
+  drawChecks(data.prediction);
+  if (!demo) {
+    drawLedger(data);
+    drawReceipts();
+    set("updated", t("Updated ", "తాజా వివరాలు ") + clock(lastRead) + " IST");
+  }
+  $("dashboard").hidden = false;
+}
+function activate(tab, focus = false) {
+  for (const button of document.querySelectorAll('[role="tab"]')) {
+    const active = button === tab;
+    button.tabIndex = active ? 0 : -1;
+    button.setAttribute("aria-selected", String(active));
+    $(button.getAttribute("aria-controls")).hidden = !active;
+  }
+  if (focus) tab.focus();
+}
+for (const tab of document.querySelectorAll('[role="tab"]')) {
+  tab.onclick = () => activate(tab);
+  tab.onkeydown = (e) => {
+    const tabs = [...document.querySelectorAll('[role="tab"]:not([hidden])')];
+    const moves = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      Home: -tabs.indexOf(tab),
+      End: tabs.length - 1 - tabs.indexOf(tab),
+    };
+    if (!Object.hasOwn(moves, e.key)) return;
+    e.preventDefault();
+    activate(tabs[(tabs.indexOf(tab) + moves[e.key] + tabs.length) % tabs.length], true);
+  };
 }
 
-function controls(active) {
-  busy = !active;
-  select.disabled = !active;
-  document.querySelectorAll("#report-form button").forEach((btn) => (btn.disabled = !active));
-}
-function message(text, error = false) {
-  $("report-message").classList.toggle("error", error);
-  set("report-message", text);
-}
-function warn(e) {
-  $("notice").hidden = false;
-  set("notice", e.message || "Could not load reports.");
-}
-const overview = () => api("/localities/" + select.value + "/overview");
-async function load(reset = false) {
-  if (busy || !select.value) return;
-  controls(false);
-  $("notice").hidden = true;
-  $("dashboard").hidden = true;
-  $("detail").open = false;
-  try {
-    let data;
-    if (demo) {
-      let reports = seed(select.value);
-      if (!reset) {
-        try {
-          const stored = JSON.parse(sessionStorage.getItem("paani-demo-v2"));
-          if (stored && scenarios[stored.key]) {
-            select.value = stored.key;
-            reports = stored.reports;
-          }
-        } catch {}
-      }
-      data = await replay(reports);
-    } else data = await overview();
-    render(data);
-    message(
-      demo
-        ? "Test reports are never saved to the database."
-        : "Enter an actual arrival in Indian Standard Time.",
+function drawReceipts() {
+  $("receipts").replaceChildren();
+  receipts = receipts.filter((r) => r.until > Date.now());
+  writeSession(receiptsKey, receipts);
+  for (const receipt of receipts.filter((r) => r.locality_id === Number(select.value))) {
+    const div = document.createElement("div");
+    div.className = "receipt";
+    const button = node("button", t("Undo report", "రద్దు చేయండి"));
+    button.onclick = () => undo(receipt);
+    div.append(
+      node(
+        "span",
+        t("Saved · ", "నమోదైంది · ") +
+          stamp(receipt.time) +
+          t(" IST. Undo until ", " IST. రద్దు గడువు ") +
+          clock(receipt.until) +
+          " IST.",
+      ),
+      button,
     );
-  } catch (e) {
-    warn(e);
-  } finally {
-    controls(true);
+    $("receipts").append(div);
   }
+}
+async function refreshData() {
+  const data = await api("/localities/" + select.value + "/overview");
+  lastRead = Date.now();
+  render(data);
 }
 async function replay(reports) {
   const data = await api("/demo/replay", { reports });
+  writeSession(demoKey, { key: select.value, reports });
+  render(data);
+  fill(24);
+}
+async function load(reset = true) {
+  if (busy || !select.value) return;
+  lock(true);
+  $("notice").hidden = true;
+  if (reset) {
+    state = null;
+    form.reset();
+    message();
+    $("dashboard").hidden = true;
+    $("detail").open = false;
+    $("loading").hidden = false;
+    activate($("tab-arrivals"));
+  }
   try {
-    sessionStorage.setItem("paani-demo-v2", JSON.stringify({ key: select.value, reports }));
-  } catch {}
-  return data;
+    if (demo) {
+      await replay(seed(select.value));
+    } else {
+      await refreshData();
+      if (reset) fill();
+    }
+  } catch (err) {
+    warn(err);
+  } finally {
+    $("loading").hidden = true;
+    lock(false);
+  }
 }
 
-$("report-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (busy) return;
-  controls(false);
+async function init() {
+  lock(true);
   $("notice").hidden = true;
-  message("Updating…");
-  let saved = false;
+  $("loading").hidden = false;
+  setLabels();
   try {
-    const entry = {
-      actual_arrival: new Date($("arrival-time").value + "+05:30").toISOString(),
-      duration_minutes: Number($("duration").value),
-    };
+    config = await api("/health");
+    demo = requestedDemo || !config.resident_configured;
+    document.body.classList.toggle("demo", demo);
+    $("switch").hidden = !config.resident_configured;
+    $("switch").href = demo ? "./" : "?demo=1";
+    $("switch")
+      .querySelector("use")
+      .setAttribute("href", demo ? "#drop" : "#flask");
+    $("place-icon")
+      .querySelector("use")
+      .setAttribute("href", demo ? "#flask" : "#pin");
+    $("helpers").hidden = !demo;
+    $("duration").required = demo;
+    $("optional").hidden = demo;
+    $("duration-hint").hidden = demo;
+    $("now").hidden = demo;
+    $("tab-saved").hidden = demo;
+    $("sync").hidden = demo;
+    $("admin").hidden = demo || !config.admin_configured;
+    select.replaceChildren();
     if (demo) {
-      const reports = state.reports.map(({ actual_arrival, duration_minutes }) => ({
+      for (const [key, scenario] of Object.entries(scenarios)) select.add(new Option(scenario[0], key));
+    } else {
+      places = await api("/localities");
+      if (!places.length)
+        throw Error(
+          t(
+            "No areas are available yet. You can still try the simulation.",
+            "ప్రాంతాలు ఇంకా అందుబాటులో లేవు. నమూనా చూడండి.",
+          ),
+        );
+      for (const p of places) select.add(new Option(area(p), p.id));
+    }
+    $("picker").hidden = !demo && places.length === 1;
+    $("single").hidden = !$("picker").hidden;
+    document.querySelector(".dot").hidden = false;
+    setLabels();
+    if (demo) {
+      const saved = readSession(demoKey);
+      if (saved && Object.hasOwn(scenarios, saved.key) && Array.isArray(saved.reports)) {
+        select.value = saved.key;
+        try {
+          await replay(saved.reports);
+        } catch (e) {
+          if (![409, 422].includes(e.status)) throw e;
+          await replay(seed(select.value));
+        }
+      } else await replay(seed(select.value));
+    } else {
+      await refreshData();
+      fill();
+    }
+  } catch (err) {
+    warn(err);
+  } finally {
+    $("loading").hidden = true;
+    lock(false);
+  }
+}
+async function afterWrite(ok) {
+  message(ok);
+  activate($("tab-arrivals"));
+  drawReceipts();
+  try {
+    await refreshData();
+  } catch {
+    warn(
+      Error(
+        t(
+          "Change saved. Refresh to update the history.",
+          "మార్పు నమోదైంది. తాజా చరిత్ర కోసం మళ్లీ ప్రయత్నించండి.",
+        ),
+      ),
+    );
+  }
+}
+async function undo(r) {
+  if (busy || demo) return;
+  lock(true);
+  $("notice").hidden = true;
+  try {
+    await api("/reports/" + r.report_id + "/undo", {
+      locality_id: r.locality_id,
+      undo_token: r.undo_token,
+    });
+    receipts = receipts.filter((item) => item !== r);
+    await afterWrite(t("Report removed from public history.", "నివేదికను చరిత్ర నుంచి తీసేశాం."));
+  } catch (err) {
+    if (err.status === 404) receipts = receipts.filter((item) => item !== r);
+    drawReceipts();
+    message(err.message, true);
+  } finally {
+    lock(false);
+  }
+}
+async function submit(entry) {
+  if (busy) return;
+  lock(true);
+  $("notice").hidden = true;
+  message(t("Saving…", "నమోదు చేస్తున్నాం…"));
+  try {
+    if (demo) {
+      const rows = state.reports.map(({ actual_arrival, duration_minutes }) => ({
         actual_arrival,
         duration_minutes,
       }));
-      render(await replay([...reports, entry]));
-      message("Test arrival added · Simulation only.");
+      await replay([...rows, entry]);
+      message(t("Added to the simulation only.", "నమూనాలో మాత్రమే చేర్చాం."));
+      activate($("tab-checks"));
     } else {
-      await api("/reports", { ...entry, locality_id: Number(select.value), source: "resident" });
-      saved = true;
-      render(await overview());
-      message("Report saved. The history is up to date.");
+      const start = Date.now();
+      const receipt = await api("/reports", entry);
+      if (receipt.undo_token)
+        receipts.unshift({ ...receipt, until: start + 600000, time: entry.actual_arrival });
+      form.reset();
+      fill();
+      await afterWrite(t("Report saved.", "నివేదిక నమోదైంది."));
     }
-  } catch (e) {
-    message(saved ? "Saved. Refresh the page to see the new history." : e.message, true);
+  } catch (err) {
+    message(err.message, true);
   } finally {
-    controls(true);
+    lock(false);
   }
-});
-select.onchange = () => load(true);
-$("reset-demo").onclick = () => load(true);
-document.querySelectorAll("[data-gap]").forEach((b) => (b.onclick = () => fill(Number(b.dataset.gap))));
-$("arrival-time").onfocus = () => {
-  if (!demo) $("arrival-time").max = inputTime(Date.now());
-};
-
-async function init() {
-  const config = await api("/health");
-  demo = !config.resident_configured || new URLSearchParams(location.search).get("demo") === "1";
-  set("mode", demo ? "Simulation · Test data" : "Resident reports");
-  if (config.resident_configured) {
-    $("switch").hidden = false;
-    $("switch").href = demo ? "./" : "?demo=1";
-    set("switch", demo ? "Resident view" : "Try simulation");
-  }
-  if (demo) {
-    $("mode").classList.add("demo");
-    $("picker").firstChild.nodeValue = "Test scenario";
-    $("helpers").hidden = false;
-    set("form-title", "Add a test arrival");
-    set("save", "Add simulated report");
-    set("intro", "Replay a fictional neighbourhood · December 2026 · IST");
-    for (const [key, [name]] of Object.entries(scenarios)) select.add(new Option(name, key));
-  } else {
-    $("admin").hidden = !config.admin_configured;
-    const places = await api("/localities");
-    if (!places.length)
-      throw Error(config.admin_configured
-        ? "No localities yet. An administrator can add one below."
-        : "No localities yet. Try the simulation while resident reporting is being set up.");
-    for (const p of places) {
-      // The original API example stored a placeholder. Any real name takes precedence.
-      const label = p.name === "string" ? "Pilot area" : p.name;
-      select.add(new Option(label, p.id));
-    }
-  }
-  await load();
 }
-init().catch(warn);
+form.onsubmit = (event) => {
+  event.preventDefault();
+  if (busy || !state || !select.value) return;
+  const ms = Date.parse(input.value + "+05:30");
+  if (!Number.isFinite(ms) || (!demo && (ms > Date.now() || ms < Date.now() - WEEK))) {
+    message(
+      t(
+        "Choose a past arrival within the last seven days.",
+        "గత ఏడు రోజుల్లో నీరు వచ్చిన సమయాన్ని ఎంచుకోండి.",
+      ),
+      true,
+    );
+    return;
+  }
+  const entry = {
+    actual_arrival: new Date(ms).toISOString(),
+    duration_minutes: $("duration").value ? Number($("duration").value) : null,
+  };
+  if (demo) return submit(entry);
+  pending = { ...entry, locality_id: Number(select.value), source: "resident" };
+  set(
+    "confirm-value",
+    select.selectedOptions[0].textContent +
+      "\n" +
+      date(ms, true) +
+      " · " +
+      clock(ms) +
+      " IST" +
+      (entry.duration_minutes ? " · " + minutes(entry.duration_minutes) : ""),
+  );
+  $("confirm").showModal();
+};
+$("publish").onclick = () => {
+  if (!pending || busy || demo) return;
+  const entry = pending;
+  pending = null;
+  $("confirm").close();
+  submit(entry);
+};
+$("cancel").onclick = () => $("confirm").close();
+$("confirm").onclose = () => {
+  pending = null;
+};
+$("now").onclick = () => fill();
+input.onfocus = bounds;
+input.oninput = () => {
+  autoTime = false;
+};
+select.onchange = () => load();
+$("reset-demo").onclick = () => load();
+document
+  .querySelectorAll("[data-gap]")
+  .forEach((btn) => (btn.onclick = () => fill(Number(btn.dataset.gap))));
+$("refresh").onclick = () => (state ? load(false) : $("retry").click());
+$("retry").onclick = () => (select.value ? load(!state) : init());
+$("lang").onclick = () => {
+  telugu = !telugu;
+  try {
+    localStorage.setItem("paani-language", t("en", "te"));
+  } catch {}
+  setLabels();
+  if (!$("report-message").classList.contains("error")) message();
+  if (state) render(state);
+};
+function about(privacy) {
+  $("method").hidden = privacy;
+  $("privacy-title").hidden = privacy;
+  set(
+    "about-title",
+    privacy
+      ? t("Reports and privacy", "నివేదికలు మరియు గోప్యత")
+      : t("How PAANI works", "ఇది ఎలా పనిచేస్తుంది"),
+  );
+  $("about").showModal();
+  $("about").scrollTop = 0;
+}
+$("guide").onclick = () => about(false);
+$("privacy").onclick = () => about(true);
+$("dismiss").onclick = () => $("about").close();
+function tick() {
+  if (demo || !state || busy || document.hidden || $("confirm").open) return;
+  bounds();
+  if (autoTime && document.activeElement !== input) input.value = localInput(Date.now());
+  drawEstimate(state.prediction);
+  if (receipts.some((r) => r.until <= Date.now())) drawReceipts();
+  if (Date.now() - lastRead >= 120000 && $("notice").hidden && !form.contains(document.activeElement))
+    load(false);
+}
+document.addEventListener("visibilitychange", tick);
+setInterval(tick, 15000);
+init();

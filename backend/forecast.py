@@ -5,8 +5,52 @@ from math import ceil
 from statistics import mean, median, pstdev
 
 GROUP = timedelta(minutes=15)
+HALF_MINUTE = timedelta(seconds=30)
 MIN_CHECKS = 5
 METHODS = ("median", "mean", "last_interval")
+
+
+def score(delta):
+    """Forecast minus reported arrival. Direction uses the nearest minute."""
+    # A negative error means PAANI was early and the reported arrival was later.
+    if delta <= -HALF_MINUTE:
+        direction = "early"
+    elif delta >= HALF_MINUTE:
+        direction = "late"
+    else:
+        direction = "on_time"
+    hours = delta.total_seconds() / 3600
+    return {
+        "direction": direction,
+        "signed_error_hours": round(hours, 3),
+        "error_hours": round(abs(hours), 3),
+    }
+
+
+def empty_summary():
+    """Distinguish no observations from a measured zero error."""
+    return {
+        "count": 0,
+        "early": 0,
+        "late": 0,
+        "on_time": 0,
+        "mae_hours": None,
+        "worst_error_hours": None,
+    }
+
+
+def replay_summary(trials, errors):
+    summary = empty_summary()
+    for trial in trials:
+        summary[trial["direction"]] += 1
+    if errors:
+        # Aggregate the original errors, before rounding individual rows for display.
+        summary.update(
+            count=len(errors),
+            mae_hours=round(mean(errors), 3),
+            worst_error_hours=round(max(errors), 3),
+        )
+    return summary
 
 
 def arrival_events(times):
@@ -49,7 +93,7 @@ def evaluate_intervals(intervals):
                 "method": method,
                 "predicted_hours": round(prediction, 3),
                 "actual_hours": round(actual, 3),
-                "error_hours": round(abs(actual - prediction), 3),
+                **score(timedelta(hours=prediction) - timedelta(hours=actual)),
             }
         )
     return errors, trials
@@ -76,6 +120,7 @@ def forecast(times):
         "prediction_window_start": None,
         "prediction_window_end": None,
         "backtest_count": 0,
+        "backtest_summary": empty_summary(),
         "trials": [],
         "data_note": "A missing report cannot tell us whether water arrived.",
     }
@@ -88,6 +133,7 @@ def forecast(times):
     options = candidates(gaps)
     hours = options[method]
     policy_errors = errors["policy"]
+    summary = replay_summary(trials, policy_errors)
     radius, note = error_radius(policy_errors)
     estimate = events[-1] + timedelta(hours=hours)
     if radius is not None:
@@ -102,10 +148,11 @@ def forecast(times):
         "median_interval_hours": round(options["median"], 3),
         "average_interval_hours": round(options["mean"], 3),
         "variability_percent": round(100 * pstdev(gaps) / mean(gaps), 2),
-        "backtest_count": len(trials),
+        "backtest_count": summary["count"],
+        "backtest_summary": summary,
         "trials": trials,
         "backtest_mae_hours": {k: round(mean(e), 3) if e else None for k, e in errors.items()},
-        "worst_error_hours": round(max(policy_errors), 3) if policy_errors else None,
+        "worst_error_hours": summary["worst_error_hours"],
         "window_note": note,
         "prediction_type": "experimental",
     }

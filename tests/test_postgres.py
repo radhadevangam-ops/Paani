@@ -51,6 +51,9 @@ class PostgresTests(unittest.TestCase):
         return response.json()["id"]
 
     def setUp(self):
+        stack = patch.object(app, "middleware_stack", None)
+        stack.start()
+        self.addCleanup(stack.stop)
         self.lid = self.place()
         self.now = datetime.now(timezone.utc)
         self.path = f"/localities/{self.lid}"
@@ -154,3 +157,41 @@ class PostgresTests(unittest.TestCase):
         self.add(1)
         self.assertEqual(self.view()["prediction"]["next_gap_hours"], 49)
         self.assertEqual([r["status"] for r in self.view()["ledger"]], ["pending"])
+
+    def test_undo_receipt_and_history(self):
+        self.add(30)
+        report = client.post("/reports", json={
+            "locality_id": self.lid, "actual_arrival": (self.now - timedelta(hours=1)).isoformat(),
+        })
+        self.assertEqual(report.status_code, 201, report.text)
+        data = report.json()
+        path = f"/reports/{data['report_id']}/undo"
+        payload = {"locality_id": self.lid, "undo_token": data["undo_token"]}
+        before = self.view()
+        self.assertIsNone(before["reports"][0]["duration_minutes"])
+        self.assertEqual(before["ledger"][0]["status"], "pending")
+        for response in (before, client.get("/reports").json(), client.get(self.path + "/reports").json()):
+            self.assertNotIn("undo", str(response))
+            self.assertNotIn(data["undo_token"], str(response))
+        for wrong in (dict(payload, locality_id=self.place()), dict(payload, undo_token="a" * 43)):
+            self.assertEqual(client.post(path, json=wrong).status_code, 404)
+        self.assertEqual(client.post(path, json=payload).status_code, 200)
+        self.assertEqual(client.post(path, json=payload).status_code, 404)
+        after = self.view()
+        self.assertEqual(len(after["reports"]), 1)
+        self.assertIsNone(after["prediction"]["predicted_next_arrival"])
+        self.assertEqual(after["ledger"][0]["status"], "revised")
+        self.assertIsNone(after["ledger"][0]["based_on"])
+
+    def test_undo_window_starts_at_submission(self):
+        result = self.post(self.now - timedelta(hours=2)).json()
+        with store.connect() as db:
+            db.execute(
+                "UPDATE public.reports SET received_at=clock_timestamp()-interval '11 minutes' WHERE id=%s",
+                (result["report_id"],),
+            )
+        response = client.post(f"/reports/{result['report_id']}/undo", json={
+            "locality_id": self.lid, "undo_token": result["undo_token"],
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(len(self.view()["reports"]), 1)

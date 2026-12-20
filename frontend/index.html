@@ -1,166 +1,343 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
+    <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#063f50" />
+    <meta name="theme-color" content="#00756e" />
     <title>PAANI · Water supply tracker</title>
-    <link rel="stylesheet" href="style.css?v=2.0.1" />
-    <script src="script.js?v=2.0.1" defer></script>
+    <meta
+      name="description"
+      content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
+    />
+    <link rel="icon" href="drop.svg" />
+    <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
+    <link rel="preload" as="image" href="village.webp" />
+    <link rel="stylesheet" href="style.css?v=2.1.0" />
+    <script src="script.js?v=2.1.0" defer></script>
   </head>
   <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="pin" viewBox="0 0 24 24">
+        <path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z" />
+        <circle cx="12" cy="10" r="2.8" />
+      </symbol>
+      <symbol id="globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5" />
+        <ellipse cx="12" cy="12" rx="4" ry="9.5" />
+        <path d="M3 12h18" />
+      </symbol>
+      <symbol id="flask" viewBox="0 0 24 24">
+        <path d="M9 3h6m-5 0v7L4.6 19A1.4 1.4 0 0 0 6 21h12a1.4 1.4 0 0 0 1.4-2L14 10V3M8 14h8" />
+      </symbol>
+      <symbol id="refresh-icon" viewBox="0 0 24 24">
+        <path d="M20 9a8.5 8.5 0 1 0-.3 7M20 4v5h-5" />
+      </symbol>
+      <symbol id="clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.3" />
+        <path d="M12 6v6l3.5 2" />
+      </symbol>
+      <symbol id="history" viewBox="0 0 24 24">
+        <path d="M3 5v5h5M3.3 10A9 9 0 1 1 5 18M12 7v5l3 2" />
+      </symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5 9.5-10" /></symbol>
+      <symbol id="chart" viewBox="0 0 24 24"><path d="M4 3v17h17M8 14l4-4 3 2 6-7" /></symbol>
+      <symbol id="drop" viewBox="0 0 24 24">
+        <path d="M20 14a8 8 0 0 1-16 0c0-4 4-7 8-12 4 5 8 8 8 12ZM8 14q0 3 3.5 4" />
+      </symbol>
+      <symbol id="waves" viewBox="0 0 24 24">
+        <path d="M2 6q2.5-3 5 0t5 0 5 0 5 0M2 12q2.5-3 5 0t5 0 5 0 5 0M2 18q2.5-3 5 0t5 0 5 0 5 0" />
+      </symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path
+          d="M5 4a1.5 1.5 0 0 1 1.5-1.5H19V21H6.5A1.5 1.5 0 0 1 5 19.5Zm0 15.5Q5 18 7 18h12M9 7h6m-6 4h5"
+        />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></symbol>
+      <symbol id="info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M12 11v5M12 7.5v.1" />
+      </symbol>
+    </svg>
     <header>
       <nav class="shell">
-        <div class="mark">
-          <svg width="30" height="36" viewBox="0 0 30 36" aria-hidden="true">
-            <path fill="#007e83" d="M15 1C11 8 1 16 1 23a14 13 0 0 0 28 0C29 16 19 8 15 1Z" />
-            <path
-              d="M5 22Q10 18 15 22T25 22"
-              fill="none"
-              stroke="#c2f8ec"
-              stroke-width="3"
-              stroke-linecap="round"
-            /></svg
-          >paani<span>.</span>
+        <div class="mark"><img src="drop.svg" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="navlinks">
+          <button id="guide">
+            <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
+          </button>
+          <button id="lang">
+            <svg><use href="#globe" /></svg><span id="language" lang="te">తెలుగు</span>
+          </button>
+          <a id="switch" class="pill" href="?demo=1"
+            ><svg><use href="#flask" /></svg
+            ><span id="switch-label" data-te="నమూనా చూడండి">Try simulation</span></a
+          >
         </div>
-        <span id="mode">Connecting…</span><a id="switch" hidden></a>
       </nav>
     </header>
     <main class="shell">
       <div class="top">
         <div>
-          <h1>Water supply tracker</h1>
-          <p id="intro">All times in India Standard Time.</p>
-        </div>
-        <label id="picker">Locality<select id="locality-select" disabled></select></label>
-      </div>
-      <p id="notice" role="alert" hidden></p>
-      <div class="grid" id="dashboard" hidden>
-        <section class="hero">
-          <div class="label">Next reported arrival <span id="status"></span></div>
-          <h2 id="prediction" aria-live="polite"></h2>
-          <p id="range"></p>
-          <div class="facts">
-            <div>Latest report<strong id="latest"></strong></div>
-            <div>Chosen rule<strong id="rule"></strong></div>
-            <div>Estimated gap<strong id="gap"></strong></div>
+          <h1 data-te="నీటి సరఫరా వివరాలు">Water supply tracker</h1>
+          <div class="place">
+            <svg id="place-icon"><use href="#pin" /></svg>
+            <label id="picker" hidden
+              ><span class="sr-only" id="pick-label">Locality</span
+              ><select id="locality-select" disabled></select
+            ></label>
+            <strong id="single" hidden></strong>
+            <span class="dot" hidden></span><span id="mode">Connecting…</span>
           </div>
-          <div class="foot" id="reason"></div>
-        </section>
-        <section>
-          <h2 id="form-title">Report an arrival</h2>
-          <form id="report-form">
-            <div class="inputs">
-              <label>Arrival · IST<input id="arrival-time" type="datetime-local" required /></label>
-              <label
-                >Minutes<input
+        </div>
+        <div class="sync" id="sync" hidden>
+          <span id="updated"></span
+          ><button class="round" id="refresh" aria-label="Refresh reports">
+            <svg><use href="#refresh-icon" /></svg>
+          </button>
+        </div>
+      </div>
+      <aside id="notice" role="alert" hidden>
+        <span id="warning"></span><button id="retry" data-te="మళ్లీ ప్రయత్నించండి">Try again</button>
+      </aside>
+      <div id="loading" role="status" data-te="నీటి సరఫరా వివరాలు తెస్తున్నాం…">
+        Loading the tracker…
+      </div>
+      <div id="dashboard" hidden>
+        <div class="grid">
+          <section class="overview">
+            <div class="hero">
+              <div class="kicker">
+                <svg><use href="#clock" /></svg
+                ><span data-te="తదుపరి నీటి సరఫరా అంచనా">Next expected arrival</span>
+              </div>
+              <h2 id="prediction" aria-live="polite"></h2>
+              <div id="day"></div>
+              <p id="range"></p>
+              <div class="progress" id="progress"><i></i><i></i><span id="stage"></span></div>
+            </div>
+            <div class="facts">
+              <div>
+                <svg><use href="#history" /></svg
+                ><span data-te="చివరిసారి వచ్చిన సమయం">Last arrival</span><strong id="latest"></strong>
+              </div>
+              <div>
+                <svg><use href="#waves" /></svg><span data-te="అంచనా వ్యవధి">Estimated gap</span
+                ><strong id="gap"></strong>
+              </div>
+              <div>
+                <svg><use href="#drop" /></svg><span data-te="నీరు వచ్చిన సార్లు">Arrivals</span
+                ><strong id="events"></strong>
+              </div>
+            </div>
+          </section>
+          <section class="report">
+            <h2>
+              <svg><use href="#drop" /></svg><span id="form-title">Report an arrival</span>
+            </h2>
+            <p class="sub" id="form-note"></p>
+            <form id="report-form">
+              <div class="line">
+                <label for="arrival-time" data-te="నీరు వచ్చిన సమయం (IST)">Arrival time (IST)</label
+                ><button id="now" type="button" data-te="ఇప్పుడే">Use now</button>
+              </div>
+              <input type="datetime-local" id="arrival-time" required />
+              <label class="duration" for="duration"
+                ><span data-te="ఎంతసేపు వచ్చింది?">Duration</span>
+                <span id="optional" data-te="(ఐచ్ఛికం)">(optional)</span></label
+              >
+              <div class="units">
+                <input
                   id="duration"
+                  aria-describedby="duration-hint"
                   type="number"
                   inputmode="numeric"
                   min="1"
                   max="1440"
-                  required
-                  placeholder="90"
-              /></label>
-            </div>
-            <div class="helpers" id="helpers" hidden>
-              <span>Set gap</span><button type="button" data-gap="24">+24 h</button
-              ><button type="button" data-gap="48">+48 h</button
-              ><button type="button" id="reset-demo">Reset</button>
-            </div>
-            <button id="save" type="submit" class="primary">Save report</button>
-            <p id="report-message" role="status"></p>
-          </form>
-        </section>
-        <section class="compare">
-          <div class="row">
-            <h2>Forecast checks</h2>
-            <span class="count" id="count"></span>
+                  step="1"
+                  placeholder="e.g. 30"
+                /><span data-te="నిమిషాలు">minutes</span>
+              </div>
+              <p class="hint" id="duration-hint" data-te="నీరు ఇంకా వస్తుంటే ఖాళీగా ఉంచండి.">
+                Leave blank if the water is still running.
+              </p>
+              <div class="helpers" id="helpers" hidden>
+                <button type="button" data-gap="24">+24 h</button
+                ><button type="button" data-gap="48">+48 h</button>
+                <button type="button" id="reset-demo" data-te="మొదటికి">Reset</button>
+              </div>
+              <button type="submit" class="primary" id="save">
+                <svg><use href="#plus" /></svg><span id="submit-label">Submit report</span>
+              </button>
+              <p id="report-message" role="status"></p>
+            </form>
+          </section>
+        </div>
+        <div id="receipts" aria-live="polite"></div>
+        <section class="log">
+          <div class="tabs" role="tablist" aria-label="Reports and forecasts">
+            <button id="tab-arrivals" role="tab" aria-controls="arrivals" aria-selected="true">
+              <svg><use href="#history" /></svg><span data-te="గత నివేదికలు">Arrival history</span
+              ><small id="count"></small>
+            </button>
+            <button
+              id="tab-checks"
+              role="tab"
+              aria-controls="checks"
+              aria-selected="false"
+              tabindex="-1"
+            >
+              <svg><use href="#chart" /></svg><span data-te="అంచనాల పరీక్ష">Forecast checks</span>
+            </button>
+            <button id="tab-saved" role="tab" aria-controls="saved" aria-selected="false" tabindex="-1">
+              <svg><use href="#book" /></svg><span data-te="మునుపటి అంచనాలు">Saved forecasts</span>
+            </button>
           </div>
-          <p class="sub">Average absolute error in hours · lower is better</p>
-          <div id="scores"></div>
-          <p class="explain" id="worst"></p>
-          <details id="detail">
-            <summary>See each prediction and outcome</summary>
-            <div class="tablewrap">
+          <div role="tabpanel" id="arrivals" aria-labelledby="tab-arrivals" tabindex="0">
+            <div class="empty" id="no-reports">
+              <svg><use href="#waves" /></svg>
+              <h3 data-te="ఇంకా నివేదికలు లేవు">No arrivals reported yet</h3>
+              <p id="first"></p>
+            </div>
+            <div id="arrivals-list" hidden>
+              <div class="tablewrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-te="తేదీ">Date</th>
+                      <th data-te="సమయం (IST)">Time (IST)</th>
+                      <th data-te="వ్యవధి">Duration</th>
+                      <th data-te="గత నివేదిక నుంచి">Gap since last report</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reports"></tbody>
+                </table>
+              </div>
+              <p class="caption" id="history-note"></p>
+            </div>
+          </div>
+          <div role="tabpanel" id="checks" aria-labelledby="tab-checks" tabindex="0" hidden>
+            <p class="caption" id="checks-note"></p>
+            <div id="replay-summary" class="stats"></div>
+            <div id="scores"></div>
+            <details id="detail">
+              <summary data-te="ప్రతి అంచనాను ఫలితంతో పోల్చండి">
+                See each prediction and outcome
+              </summary>
+              <div class="tablewrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-te="క్రమం">Arrival</th>
+                      <th data-te="పద్ధతి">Rule</th>
+                      <th data-te="అంచనా">Estimate</th>
+                      <th data-te="అసలు విరామం">Actual gap</th>
+                      <th data-te="అంచనా తేడా">Forecast error</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trials"></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+          <div role="tabpanel" id="saved" aria-labelledby="tab-saved" tabindex="0" hidden>
+            <p class="caption" id="saved-note"></p>
+            <div id="ledger-summary" class="stats"></div>
+            <div class="tablewrap" id="ledger-table">
               <table>
                 <thead>
                   <tr>
-                    <th>Arrival</th>
-                    <th>Rule</th>
-                    <th>Estimate</th>
-                    <th>Actual gap</th>
-                    <th>Error</th>
+                    <th data-te="అంచనా వేసిన సమయం">Issued (IST)</th>
+                    <th data-te="అంచనా">Predicted</th>
+                    <th data-te="వచ్చిన సమయం">Reported</th>
+                    <th data-te="స్థితి">Status</th>
+                    <th data-te="అంచనా తేడా">Forecast error</th>
                   </tr>
                 </thead>
-                <tbody id="trials"></tbody>
+                <tbody id="ledger"></tbody>
               </table>
             </div>
-          </details>
-        </section>
-        <section>
-          <div class="row">
-            <h2>Arrival history</h2>
-            <span class="count" id="n"></span>
-          </div>
-          <p class="sub" id="history-note"></p>
-          <div class="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Arrival · IST</th>
-                  <th>Duration</th>
-                  <th>Gap</th>
-                </tr>
-              </thead>
-              <tbody id="reports"></tbody>
-            </table>
-          </div>
-        </section>
-        <section class="wide" id="saved" hidden>
-          <h2>Saved forecasts</h2>
-          <p class="sub">
-            Only reports of arrivals after the issue time can be scored. Each outcome is the next
-            eligible report received.
-          </p>
-          <div class="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Issued · IST</th>
-                  <th>Predicted</th>
-                  <th>Reported</th>
-                  <th>State</th>
-                  <th>Error</th>
-                </tr>
-              </thead>
-              <tbody id="ledger"></tbody>
-            </table>
           </div>
         </section>
       </div>
-      <details class="notes">
-        <summary>How the estimates work</summary>
-        <p>
-          PAANI groups reports up to 15 minutes after each group’s first arrival. Each check compares
-          three rules using only earlier gaps. The median is used for the first five checks. Later the
-          rule with the lowest average error on previous checks is used. The selected rule can change.
-        </p>
-        <p>
-          A range uses the 80th percentile of previous absolute errors. We hide it with fewer than five
-          checks or a zero width. It cannot guarantee future coverage. A gap in reports does not prove
-          that supply stopped.
-        </p>
-        <p>
-          Historical checks replay the timeline by arrival time. Late submissions may change the replay.
-          Only a saved forecast shows what was actually issued at the time. Duration is recorded for
-          context and does not set the prediction.
-        </p>
-      </details>
+      <noscript>Enable JavaScript to use PAANI.</noscript>
       <footer>
-        PAANI · Experimental estimates · All times IST
-        <a href="admin.html" id="admin" hidden>Manage localities</a>
+        <span data-te="నివాసుల సమాచారం ఆధారంగా అంచనాలు మాత్రమే. అధికారిక షెడ్యూల్ కాదు."
+          >Community estimates only. Supply times may change.</span
+        >
+        <button id="privacy" data-te="గోప్యత">Privacy</button>
+        <a href="admin.html" id="admin" hidden>Manage reports</a>
       </footer>
     </main>
+    <dialog id="confirm" aria-labelledby="confirm-title">
+      <h2 id="confirm-title" data-te="నివేదికను అందరికీ చూపించాలా?">Share this report?</h2>
+      <strong id="confirm-value"></strong>
+      <p
+        data-te="మీ ప్రాంతంలో నీరు రావడం మీరు స్వయంగా గమనించి ఉంటేనే నమోదు చేయండి. సమయం, వ్యవధి అందరికీ కనిపిస్తాయి. పది నిమిషాల్లో ఈ ట్యాబ్‌లో నివేదికను రద్దు చేయవచ్చు."
+      >
+        Only submit an arrival you observed in this area. The time and duration will be public. You can
+        undo your report in this tab for 10 minutes.
+      </p>
+      <div class="actions">
+        <button id="cancel" data-te="సవరించండి" autofocus>Edit</button
+        ><button class="primary" id="publish">
+          <svg><use href="#check" /></svg><span data-te="నిర్ధారించండి">Confirm report</span>
+        </button>
+      </div>
+    </dialog>
+    <dialog id="about" aria-labelledby="about-title">
+      <div class="line">
+        <h2 id="about-title" data-te="ఇది ఎలా పనిచేస్తుంది">How PAANI works</h2>
+        <button class="round" id="dismiss" aria-label="Close">
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <div id="method">
+        <p
+          data-te="మీ ప్రాంతంలో నీరు వచ్చిన సమయాలను బట్టి తదుపరి సమయాన్ని అంచనా వేస్తాం. ఎవరూ నమోదు చేయకపోయినా సరఫరా జరిగి ఉండొచ్చు."
+        >
+          PAANI estimates the next reported water arrival in your area. If nobody reports an arrival,
+          the gap can look longer than it really was.
+        </p>
+        <p
+          data-te="మొదటి నివేదిక నుంచి 15 నిమిషాల్లో వచ్చిన నివేదికలన్నీ ఒకే సరఫరాగా లెక్కిస్తాం. మొదటి అంచనాకు రెండు వేర్వేరు సరఫరాల సమాచారం కావాలి."
+        >
+          Reports within 15 minutes of the first arrival in a group count as one event. Two events give
+          a first estimate. Leave duration blank if water is still running.
+        </p>
+        <p
+          data-te="తొలి ఐదు పరీక్షల్లో మధ్యగత విరామాన్ని వాడతాం. తర్వాత మధ్యగత విలువ, సగటు, చివరి విరామంలో గతంలో తక్కువ పొరపాటు ఉన్నదాన్ని ఎంచుకుంటాం."
+        >
+          For the first five checks, PAANI uses the median gap. Then it compares the median, mean and
+          last gap using only earlier errors and picks the rule with the smallest average miss.
+        </p>
+        <p
+          data-te="గత పొరపాట్లలో 80వ పర్సెంటైల్ ఆధారంగా సమయ పరిధి చూపిస్తాం. అది హామీ కాదు. ఐదు పరీక్షల కన్నా తక్కువ ఉన్నా, పరిధి సున్నా అయినా దాన్ని చూపించం."
+        >
+          A time range uses the 80th percentile of previous absolute errors. We hide it with fewer than
+          five checks or a zero width. Water can still arrive outside it.
+        </p>
+        <p
+          data-te="అంచనా ముందైతే నీరు తరువాత వచ్చింది. అంచనా ఆలస్యమైతే నీరు ముందే వచ్చింది. 30 సెకన్ల లోపు తేడా ఉంటే సమయానికి వచ్చినట్లు లెక్కిస్తాం."
+        >
+          An early forecast means the water was reported later than expected. A late forecast means it
+          arrived sooner. A miss under 30 seconds counts as on time.
+        </p>
+      </div>
+      <h3 id="privacy-title" data-te="నివేదికలు మరియు గోప్యత">Reports and privacy</h3>
+      <p
+        data-te="పేరు, ఇంటి చిరునామా, ఫోన్ నంబరు అడగం. ప్రాంతం, వచ్చిన సమయం, వ్యవధి బహిరంగం. రద్దు చేసిన వివరాలు డేటాబేస్‌లో ఉంటాయి కానీ చరిత్ర, కొత్త అంచనాల నుంచి తీసేస్తాం."
+      >
+        The tracker asks for no name, home address or phone number. Area, arrival time and duration are
+        public. Undone reports stay in storage but are excluded from public history and new estimates.
+      </p>
+      <p
+        data-te="ఈ ట్యాబ్‌లో రద్దు చేసేందుకు రసీదు, నమూనా వివరాలు ఉంటాయి. భాష ఎంపిక ఈ పరికరంలో ఉంటుంది. అభ్యర్థనలను పరిమితం చేసేందుకు సర్వర్ తాత్కాలికంగా నెట్‌వర్క్ చిరునామాను వాడుతుంది."
+      >
+        This tab keeps temporary undo receipts and simulation data. Your language preference stays on
+        this device. The app temporarily uses network addresses to limit requests. Hosting providers may
+        keep access logs.
+      </p>
+    </dialog>
   </body>
 </html>

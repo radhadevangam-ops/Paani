@@ -2,21 +2,25 @@
 
 import os
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
 import psycopg
 from dotenv import load_dotenv
 from fastapi import FastAPI, Depends, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from . import store
+from .guard import PublicGuard
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.0.1")
+app = FastAPI(title="PAANI", version="2.1.0")
+app.add_middleware(PublicGuard)
 Source = Literal["resident", "simulated"]
 
 
@@ -28,26 +32,46 @@ class Arrival(BaseModel):
     @field_validator("actual_arrival")
     @classmethod
     def normalize(cls, value):
-        utc = value.astimezone(timezone.utc)
+        try:
+            utc = value.astimezone(timezone.utc)
+        except OverflowError:
+            raise ValueError("Arrival is outside the supported calendar.") from None
         if not 2000 <= utc.year <= 2100:
             raise ValueError("Arrival is outside the supported calendar.")
         return utc
 
 
 class SupplyReport(Arrival):
-    locality_id: int = Field(gt=0)
+    locality_id: int = Field(gt=0, le=2**63 - 1, strict=True)
+    duration_minutes: int | None = Field(default=None, gt=0, le=1440, strict=True)
     source: Literal["resident"] = "resident"
 
 
+class UndoReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    locality_id: int = Field(gt=0, le=2**63 - 1)
+    undo_token: str = Field(max_length=128, repr=False)
+
+
 class Replay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     reports: list[Arrival] = Field(max_length=250)
 
 
 class Locality(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("name")
+    @classmethod
+    def printable(cls, value):
+        if not value.isprintable():
+            raise ValueError("Invalid locality name.")
+        return value
 
 
 class Review(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     excluded: bool
 
 
@@ -57,13 +81,29 @@ def require_admin(x_admin_key: str = Header(default="")):
         raise HTTPException(403, "A valid administrator key is required.")
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    # FastAPI's default errors can echo arbitrary request fields and values.
+    hints = {
+        "duration_minutes": "Enter a whole number of minutes from 1 to 1440.",
+        "actual_arrival": "Enter a valid arrival date and time with a time zone.",
+        "locality_id": "Select a valid locality.",
+        "name": "Use a locality name with 1 to 80 printable characters.",
+        "reports": "Send a list of at most 250 simulated reports.",
+    }
+    errors = exc.errors()
+    loc = errors[0].get("loc") if errors else None
+    detail = hints.get(loc[-1] if loc else None, "Check the request fields and try again.")
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
 @app.exception_handler(psycopg.Error)
 async def storage_error(request, exc):
     # Connection errors can contain server details. Do not send those to the page.
     return JSONResponse(
         status_code=503,
         content={
-            "detail": "Resident storage unavailable. Check the database connection and schema."
+            "detail": "Resident reports are temporarily unavailable. Please try again later."
         },
     )
 
@@ -94,6 +134,7 @@ def replay(payload: Replay):
         "reports": rows,
         "prediction": dict(store.calculate(rows), data_source="simulated"),
         "ledger": [],
+        "ledger_summary": store.empty_summary(),
     }
 
 
@@ -105,9 +146,7 @@ def localities():
 
 @app.post("/localities", dependencies=[Depends(require_admin)])
 def add_locality(locality: Locality):
-    name = locality.name.strip()
-    if not name:
-        raise HTTPException(422, "Locality name cannot be empty.")
+    name = locality.name
     with store.connect() as db:
         row = db.execute(
             """INSERT INTO public.localities (name) VALUES (%s)
@@ -121,9 +160,7 @@ def add_locality(locality: Locality):
 
 @app.patch("/admin/{lid}/locality", dependencies=[Depends(require_admin)])
 def rename_locality(lid: int, locality: Locality):
-    name = locality.name.strip()
-    if not name:
-        raise HTTPException(422, "Locality name cannot be empty.")
+    name = locality.name
     try:
         with store.connect() as db:
             store.check_locality(db, lid, lock=True)
@@ -138,11 +175,48 @@ def rename_locality(lid: int, locality: Locality):
 
 @app.post("/reports", status_code=201)
 def add_report(report: SupplyReport):
-    if report.actual_arrival > datetime.now(timezone.utc):
+    now = datetime.now(timezone.utc)
+    if report.actual_arrival > now:
         raise HTTPException(422, "Please report an arrival that has already happened.")
+    if report.actual_arrival < now - timedelta(days=7):
+        raise HTTPException(422, "Please report an arrival from the last seven days.")
+    token = secrets.token_urlsafe(32)
     with store.connect() as db:
         report_id = store.save_report(db, report)
-    return {"report_id": report_id, "locality_id": report.locality_id}
+        db.execute(
+            "UPDATE public.reports SET undo_hash=%s WHERE id=%s",
+            (sha256(token.encode()).digest(), report_id),
+        )
+    return {"report_id": report_id, "locality_id": report.locality_id, "undo_token": token}
+
+
+@app.post("/reports/{report_id}/undo")
+def undo_report(report_id: int, receipt: UndoReport):
+    unavailable = HTTPException(404, "This report cannot be undone.")
+    lid = receipt.locality_id
+    digest = sha256(receipt.undo_token.encode()).digest()
+    with store.connect() as db:
+        # Use the same lock order as submissions and administrative moderation.
+        try:
+            store.check_locality(db, lid, lock=True)
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                raise unavailable from None
+            raise
+        row = db.execute(
+            """SELECT undo_hash FROM public.reports
+               WHERE id=%s AND locality_id=%s AND source='resident' AND NOT excluded
+                 AND received_at > clock_timestamp() - interval '10 minutes'
+                 AND received_at <= clock_timestamp()
+               FOR UPDATE""",
+            (report_id, lid),
+        ).fetchone()
+        expected = row["undo_hash"] if row else None
+        if not secrets.compare_digest(digest, expected or bytes(32)) or not expected:
+            raise unavailable
+        store.moderate(db, lid, report_id, True)
+        db.execute("UPDATE public.reports SET undo_hash=NULL WHERE id=%s", (report_id,))
+    return {"report_id": report_id, "excluded": True}
 
 
 @app.get("/reports")
@@ -180,6 +254,9 @@ def overview(lid: int, source: Source = "resident"):
             "reports": rows,
             "prediction": dict(store.calculate(rows), locality_id=lid, data_source=source),
             "ledger": store.ledger(db, lid) if source == "resident" else [],
+            "ledger_summary": (
+                store.ledger_summary(db, lid) if source == "resident" else store.empty_summary()
+            ),
         }
 
 

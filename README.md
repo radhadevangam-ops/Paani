@@ -2,7 +2,16 @@
 
 PAANI estimates the next **reported water arrival** in one locality at a time. A 48-hour gap might mean a delay, a missing report, or both. The app cannot distinguish those cases from the timestamps alone.
 
-[Try the simulation](https://paani-yjo1.onrender.com/app/?demo=1) · [Open resident reports](https://paani-yjo1.onrender.com/app/)
+[Open resident reports](https://paani-yjo1.onrender.com/app/) · [Try the simulation](https://paani-yjo1.onrender.com/app/?demo=1)
+
+## Using the public pilot
+
+* Choose English or Telugu (తెలుగు). Check your area before reporting. **Pilot area** is a general label for the initial community. Visitors who want to explore the project can use **Try simulation**.
+* Enter the actual start of the supply in Indian Standard Time. **Use now** fills in the current time. Leave the duration empty if supply is ongoing. Check your entry before confirming it.
+* The area, arrival and optional duration are public. The form does not request a name, phone number, street address or device location. Use **Undo report** in the same tab within ten minutes to exclude a mistake. A correction can be submitted afterwards. Excluded rows remain in storage for review.
+* **Arrival history** shows reports in reverse chronological order. **Forecast checks** replays reported arrival times. **Saved forecasts** compares estimates issued in advance with later reports. The two sets of results answer different questions.
+* A forecast marked **early** was before the reported arrival, so someone relying on it might wait. A **late** estimate could mean missing water. Errors under 30 seconds count as on time. Error averages still include those small differences. Scores compare against reports, which can be incomplete or incorrect.
+* The tracker refreshes roughly every two minutes while visible and idle. An expired prediction is marked as passed. Never rely on this tracker as an official supply schedule.
 
 The simulation uses synthetic reports so that you can try a missed arrival without adding anything to the resident database. Use the resident form only for actual arrivals in the selected locality.
 
@@ -43,13 +52,13 @@ Use a separate staging database before connecting real data. Review [schema.sql]
 2. Set a strong private random `PAANI_ADMIN_KEY` on the server for administration. Missing keys disable management. Never commit keys or show them on camera.
 3. Install the requirements. On a web service, start with `python -m uvicorn main:app --host 0.0.0.0 --port "$PORT"` from the repository root. Visit `/health` for configuration status and `/app/` to verify database access. The health route alone does not test connectivity.
 4. Open `/app/admin.html` on localhost or HTTPS. Create or rename localities and review, exclude or restore incorrect resident reports. Use locality names only. Keep household details out of all fields. Verify both the empty view and a test report on staging.
-5. On a configured server `/app/` defaults to resident mode. The test link `/app/?demo=1` remains isolated. Adding a resident report affects history. The resident API accepts only timezone-aware arrivals in the past or present with durations of 1–1440 minutes.
+5. On a configured server `/app/` defaults to resident mode. The test link `/app/?demo=1` remains isolated. Adding a resident report affects history. The resident API accepts timezone-aware arrivals from the preceding seven days through the present. Duration is optional and must be a whole number of minutes from 1 to 1440 when entered. The simulation still uses a duration.
 
-The tracker displays the original placeholder locality `string` as **Pilot area**. Set a clear public locality name in the management page before inviting residents to contribute. A rename keeps the same locality ID and report history. The management link appears only when both the database and admin key are configured.
+The tracker displays the original placeholder locality `string` as **Pilot area**. If needed, set a recognizable general area name from the management page. Avoid exact addresses. A rename keeps the same locality ID and report history. The management link appears only when both the database and admin key are configured.
 
 ### Stored forecasts
 
-[The database code](backend/store.py) serializes reports by locality. An arrival and its forecast update share one transaction. Identical arrival instants are rejected. If the next estimate is already past, the service never backdates one. The ledger shows up to 25 recent entries.
+[The database code](backend/store.py) serializes reports by locality. An arrival and its forecast update share one transaction. Identical arrival instants are rejected. If the next estimate is already past, the service never backdates one. The ledger shows up to 25 recent entries. Its summary covers all eligible matches in this locality.
 
 | State | Meaning |
 | --- | --- |
@@ -59,7 +68,25 @@ The tracker displays the original placeholder locality `string` as **Pilot area*
 | revised | An earlier entry or moderation changed the history. The original forecast stays in the ledger. |
 | excluded | The reported outcome was excluded. Restoring a report does not retroactively grant a score. |
 
-The first qualifying report **received** closes a pending forecast. Later backfills do not retroactively change the matched timestamp. The ledger tracks submitted reports, not verified water distribution. Reports are anonymous and unverified. Add abuse controls and review local data retention, consent and access before wider use.
+The first qualifying report **received** closes a pending forecast. Later backfills do not retroactively change the matched timestamp. The ledger tracks submitted reports, not verified water distribution. Reports are unverified. Review retention and moderation with the community before expanding the pilot.
+
+### Public service limits and corrections
+
+For an existing deployment, apply the updated idempotent schema before deploying the new server. It permits a missing duration, adds a private receipt digest and indexes recent forecasts. It preserves the existing reports. Keep database tables inaccessible to direct browser clients.
+
+The resident API returns a one-time receipt with the successful creation response. The browser stores it in session storage. The server keeps a SHA-256 digest and checks the receipt against the report, area and server receipt time. POST a JSON body containing `locality_id` and `undo_token` to `/reports/{report_id}/undo` within ten minutes. Undo and admin exclusion share the same forecast update transaction. Do not log tokens or response bodies. Browser storage also holds the language preference and simulated scenario. Hosting providers may keep request logs.
+
+The guard accepts JSON for writes. It limits bodies to 4 KiB or 64 KiB for simulation. Per-process quotas apply over a rolling minute.
+
+| Requests | Per client address | Total |
+| --- | ---: | ---: |
+| Submit report | 30 | 120 |
+| Undo | 12 | 60 |
+| Simulation | 60 | 240 |
+| Administration | 24 | 90 |
+| Public database reads | 120 | 600 |
+
+The app keeps client addresses in memory for rate limiting and sends a Retry-After header on HTTP 429. The guard uses the ASGI client address. Configure Uvicorn's FORWARDED_ALLOW_IPS only for trusted proxies. People sharing an address may share a quota. Limits reset on restart and apply independently to each worker. They slow bursts but cannot verify whether reported arrivals are genuine. Use deployment-level limits for a larger audience. The admin API stays disabled until PAANI_ADMIN_KEY is configured.
 
 ## Tests
 
@@ -72,6 +99,4 @@ The default suite uses no database. For the additional PostgreSQL tests, provisi
 
 ## Development note
 
-This copy fixes a resident form issue. The simulation reset button now has its own identifier so the browser can clear the resident form and confirm a successful save.
-
-Prototype 2 builds on the existing FastAPI, PostgreSQL and browser project. OpenAI Codex assisted with the implementation, replay, dashboard, tests and documentation in this revision. The example data is synthetic.
+Prototype 2 builds on the existing FastAPI, PostgreSQL and browser project. OpenAI Codex assisted with the implementation, replay, dashboard, tests and documentation. The village illustration is AI-generated. DM Sans is included under the [SIL Open Font License](frontend/dm-sans-OFL.txt). Simulation data is synthetic.
