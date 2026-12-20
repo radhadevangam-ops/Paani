@@ -117,7 +117,7 @@ The default suite uses no database. For the additional PostgreSQL tests, provisi
 
 ## Development note
 
-Prototype 2 builds on the existing FastAPI, PostgreSQL and browser project. OpenAI Codex assisted with the implementation, replay, dashboard, tests and documentation. The village illustration is AI-generated. DM Sans is included under the [SIL Open Font License](frontend/dm-sans-OFL.txt). Simulation data is synthetic.
+Prototype 2 builds on the existing FastAPI, PostgreSQL and browser project. The village illustration is AI-generated. DM Sans is included under the [SIL Open Font License](frontend/dm-sans-OFL.txt). Simulation data is synthetic.
 
 ## Preserving Prototype 1 records
 
