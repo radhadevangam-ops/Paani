@@ -100,3 +100,17 @@ The default suite uses no database. For the additional PostgreSQL tests, provisi
 ## Development note
 
 Prototype 2 builds on the existing FastAPI, PostgreSQL and browser project. OpenAI Codex assisted with the implementation, replay, dashboard, tests and documentation. The village illustration is AI-generated. DM Sans is included under the [SIL Open Font License](frontend/dm-sans-OFL.txt). Simulation data is synthetic.
+
+## Preserving Prototype 1 records
+
+The private archive stores transcriptions of documented arrivals separately from the live tracker. It has no public upload or read route. It does not contribute to resident counts, predictions, the forecast ledger, or usage statistics. A historical observation can be evidence of an arrival. An estimate computed later from that observation is a retrospective calculation.
+
+Keep the original files unchanged in two private locations. Work from copies, give each entry a unique short source ID, and keep the mapping to originals separately. Avoid personal identifiers. Only transcribe timestamps supported by the source. Use IST for both the reported arrival and the original recording time. If only the recording date is known, leave the recording time blank. Memory-only entries and simulations stay in the private workbook. The label Documented is a manual classification and requires checking against the original.
+
+### Owner import
+
+1. Apply [archive/setup.sql](archive/setup.sql) once in a transaction after the main schema. Keep this schema outside the Data API. No public site access is needed. The archive uses its own database clock for import timestamps.
+2. Install the test requirements in a local environment for the Excel reader. Keep the workbook outside the repository. Use the Arrivals sheet with the column names in [the importer](archive/import_records.py), B6 through I6. Data begins in row 7. Enter a short ID such as LOG01-007 with letters, digits, dots, underscores or hyphens. Give each documented arrival a date and time. Leave the duration empty if unknown.
+3. Run the offline check with `python -m archive.import_records /private/arrivals.xlsx --area "Pilot area"`. Review the source evidence, entry count, skipped rows and any duplicates. Incomplete documented arrivals stop the import. Retain partial entries in the master workbook and make a separate import copy containing reviewed rows.
+4. To import, set PAANI_ARCHIVE_DSN privately for the authorized owner using TLS. Add `--locality-id <id> --commit` to the check command after confirming both the ID and area. The placeholder locality displays as Pilot area. The importer inserts a batch in one transaction. Duplicate source IDs or identical arrival timestamps for the same area trigger a rollback. Check existing records before retrying an interrupted import.
+5. Compare the saved row count and range with the reviewed copy. Keep a separate private backup. A presentation can show redacted excerpts, the original arrival dates and the later import date. Only identify a record as an original app submission if the source establishes that.

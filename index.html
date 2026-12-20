@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#063f50" />
+    <meta name="theme-color" content="#102d54" />
     <title>PAANI · Water supply tracker</title>
-    <link rel="stylesheet" href="frontend/style.css?v=2.1.0" />
+    <link rel="stylesheet" href="frontend/style.css?v=2.2.0" />
     <style>
       body {
         min-height: 100svh;
@@ -42,11 +42,14 @@
         text-decoration: none;
       }
       .choices a:first-child {
-        background: var(--sea);
+        background: var(--navy);
         color: white;
       }
       .choices a:hover {
-        border-color: var(--teal);
+        border-color: var(--blue);
+      }
+      .choices a:first-child strong {
+        color: var(--lemon);
       }
       .choices a:hover strong {
         text-decoration: underline;
@@ -60,7 +63,7 @@
         font-weight: normal;
       }
       .choices a:first-child small {
-        color: var(--mint);
+        color: var(--glacier);
       }
       .choices small {
         background: none;
@@ -71,7 +74,7 @@
   <body>
     <main class="shell">
       <div class="mark">
-        <img src="frontend/drop.svg" alt="" width="32" height="39" />paani<span>.</span>
+        <img src="frontend/drop.svg?v=2.2.0" alt="" width="32" height="39" />paani<span>.</span>
       </div>
       <h1>Water supply tracker</h1>
       <p>

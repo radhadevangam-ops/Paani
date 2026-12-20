@@ -5,13 +5,14 @@
   font-display: swap;
 }
 :root {
-  --ink: #102f3b;
-  --muted: #526b74;
-  --teal: #007669;
-  --sea: #006f64;
-  --mint: #e3f6f1;
-  --fine: #dee8e9;
-  --paper: #f5f9f9;
+  --ink: var(--navy);
+  --lemon: #ffeb64;
+  --muted: #495f78;
+  --blue: #184f88;
+  --navy: #102d54;
+  --glacier: #dbf2ff;
+  --fine: #d6e5f2;
+  --paper: #f2f8fd;
   font:
     100%/1.5 "DM Sans",
     "Noto Sans Telugu",
@@ -43,7 +44,7 @@ select {
 button,
 a {
   cursor: pointer;
-  color: var(--teal);
+  color: var(--blue);
   font-weight: 650;
   text-underline-offset: 4px;
   touch-action: manipulation;
@@ -60,7 +61,7 @@ button {
 }
 button:hover,
 a:hover {
-  color: #004f47;
+  color: #091e39;
 }
 button:disabled,
 select:disabled {
@@ -68,7 +69,7 @@ select:disabled {
   opacity: 0.62;
 }
 :focus-visible {
-  outline: 3px solid #098bc5;
+  outline: 3px solid #1978bf;
   outline-offset: 3px;
 }
 input,
@@ -78,7 +79,7 @@ select {
   max-width: 100%;
   width: 100%;
   padding: 10px 13px;
-  border: 1px solid #c9d8da;
+  border: 1px solid #bdcfe2;
   background: white;
   border-radius: 10px;
   font-weight: 500;
@@ -87,17 +88,17 @@ select {
 select {
   appearance: none;
   background: white
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23214854' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23102d54' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
     no-repeat right 10px center/18px;
   padding-right: 34px;
 }
 input::placeholder {
-  color: #6b7f86;
+  color: #5d748b;
   font-weight: 400;
 }
 input:focus,
 select:focus {
-  border-color: var(--teal);
+  border-color: var(--blue);
 }
 svg {
   width: 1.25rem;
@@ -171,7 +172,7 @@ nav {
   margin-right: 8px;
 }
 .mark span {
-  color: #009381;
+  color: #3384bd;
 }
 .navlinks {
   gap: 26px;
@@ -182,16 +183,17 @@ nav {
   letter-spacing: -0.01em;
 }
 .navlinks button {
-  color: #234454;
+  color: #173c64;
 }
 .navlinks button:hover {
-  color: var(--teal);
+  color: var(--blue);
 }
 .navlinks svg {
   width: 1.16rem;
 }
 .pill {
-  background: var(--mint);
+  background: var(--glacier);
+  color: var(--navy);
   padding: 11px 17px;
   border-radius: 12px;
   gap: 8px;
@@ -200,7 +202,7 @@ nav {
 .pill:hover,
 .helpers button:hover,
 .round:hover {
-  background: #c8eee7;
+  background: #bde7ff;
 }
 .top {
   padding: 30px 0 24px;
@@ -233,18 +235,18 @@ h3 {
 }
 .place > svg,
 .facts svg {
-  color: var(--teal);
+  color: var(--blue);
   width: 1.13rem;
   height: 1.13rem;
 }
 .place strong {
   font-weight: 650;
-  color: #234554;
+  color: #1c406a;
   overflow-wrap: anywhere;
 }
 .dot {
   border-radius: 50%;
-  background: #8aa4a9;
+  background: #839cba;
   width: 4px;
   height: 4px;
   margin-inline: 3px;
@@ -269,7 +271,7 @@ h3 {
   background: white;
   border: 1px solid var(--fine);
   border-radius: 50%;
-  color: #2d5660;
+  color: #224c76;
   flex-shrink: 0;
 }
 .grid {
@@ -282,8 +284,8 @@ dialog {
   background: white;
   border: 1px solid var(--fine);
   box-shadow:
-    0 3px 12px #133b4205,
-    0 1px 2px #133b4205;
+    0 3px 12px #102d5408,
+    0 1px 2px #102d5408;
   border-radius: 21px;
   overflow: hidden;
   min-width: 0;
@@ -295,7 +297,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f4f1 url(village.webp) no-repeat right center/cover;
+  background: #d4f1ff url(village.webp?v=2.2.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;
@@ -308,14 +310,14 @@ dialog {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, #d4f4f1 0%, #d4f4f1e8 29%, #d4f4f100 65%);
+  background: linear-gradient(90deg, #d4f1ff 0%, #d4f1ffe8 29%, #d4f1ff00 65%);
   mask-image: linear-gradient(#000 0% 59%, transparent 83%);
 }
 .kicker {
   gap: 8px;
   font-size: 0.94rem;
   font-weight: 700;
-  color: #00675f;
+  color: #144776;
 }
 .kicker svg {
   width: 1.16rem;
@@ -326,7 +328,7 @@ dialog {
   max-width: 62%;
   line-height: 1.1;
   margin: 14px 0 10px;
-  color: #0c3540;
+  color: #102d54;
   text-wrap: balance;
 }
 #prediction.has-time {
@@ -345,7 +347,7 @@ dialog {
 }
 #range {
   max-width: min(39ch, 53%);
-  color: #264f58;
+  color: #254869;
   text-wrap: pretty;
   line-height: 1.45;
 }
@@ -353,17 +355,17 @@ dialog {
   gap: 5px;
   margin-top: 18px;
   font-size: 0.86rem;
-  color: #22545b;
+  color: #214c72;
   font-weight: 600;
 }
 .progress i {
   width: 33px;
   height: 7px;
-  background: #addbd6;
+  background: #99cce9;
   border-radius: 5px;
 }
 .progress.partial i:first-child {
-  background: var(--teal);
+  background: var(--blue);
 }
 .progress span {
   margin-left: 6px;
@@ -413,7 +415,7 @@ footer {
   gap: 10px;
 }
 .report h2 svg {
-  color: var(--teal);
+  color: var(--blue);
   width: 1.45rem;
   height: 1.45rem;
 }
@@ -474,8 +476,8 @@ label,
   appearance: none;
 }
 .primary {
-  color: white;
-  background: var(--teal);
+  color: var(--navy);
+  background: var(--lemon);
   font-weight: 680;
   border-radius: 11px;
   padding: 12px 16px;
@@ -483,32 +485,38 @@ label,
   font-size: 1rem;
 }
 .primary:hover {
-  color: white;
-  background: #005d55;
+  color: var(--navy);
+  background: #ffe337;
 }
 #save {
   margin-top: auto;
 }
 #report-message {
   margin: 10px 0 0;
-  color: var(--teal);
+  color: var(--blue);
 }
 #report-message:empty {
   display: none;
 }
 #report-message.error,
 #notice {
-  color: #913919;
+  color: #102d54;
+}
+#report-message.error {
+  border-left: 4px solid var(--lemon);
+  background: #fff9cd;
+  padding: 9px 12px;
+  font-weight: 600;
 }
 .helpers {
   gap: 10px;
   margin: -8px 0 14px;
 }
 .helpers button {
-  color: var(--sea);
+  color: var(--navy);
   font-size: 0.9rem;
   min-height: 38px;
-  border: 1px solid #bddbd4;
+  border: 1px solid #b8d6eb;
   border-radius: 9px;
   padding: 5px 14px;
 }
@@ -516,9 +524,9 @@ label,
   margin-left: auto;
 }
 .demo #mode {
-  color: #8d4810;
+  color: #102d54;
   font-weight: 650;
-  background: #fff0d4;
+  background: var(--lemon);
   padding: 4px 10px;
   border-radius: 8px;
 }
@@ -535,7 +543,7 @@ label,
   mask-image: linear-gradient(#000 0% 62%, transparent 85%);
 }
 .demo .overview {
-  border-color: #bddedb;
+  border-color: #b9d8ef;
 }
 .log {
   margin-top: 22px;
@@ -549,26 +557,26 @@ label,
   min-height: 64px;
   gap: 9px;
   position: relative;
-  color: #526a74;
+  color: #485f7a;
   letter-spacing: -0.015em;
 }
 .tabs button[aria-selected="true"],
 .tabs button:hover {
-  color: var(--sea);
+  color: var(--navy);
 }
 .tabs button[aria-selected="true"]:after {
   content: "";
   height: 3px;
   position: absolute;
   inset: auto 0 -1px;
-  background: #00877b;
+  background: var(--navy);
   border-radius: 2px;
 }
 small {
   font-size: 0.8rem;
   padding: 1px 7px;
   border-radius: 9px;
-  background: var(--mint);
+  background: var(--glacier);
 }
 .empty {
   text-align: center;
@@ -577,10 +585,10 @@ small {
 .empty > svg {
   width: 48px;
   height: 48px;
-  background: var(--mint);
+  background: var(--glacier);
   padding: 11px;
   border-radius: 16px;
-  color: var(--teal);
+  color: var(--blue);
   margin-bottom: 10px;
 }
 .empty p {
@@ -601,10 +609,10 @@ table {
 th,
 td {
   padding: 13px 26px;
-  border-bottom: 1px solid #e8eeee;
+  border-bottom: 1px solid #e1ecf6;
 }
 th {
-  background: #f8fafb;
+  background: #f6faff;
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 650;
@@ -652,7 +660,7 @@ td:nth-child(2) {
   margin-top: 10px;
 }
 .score:first-child {
-  color: var(--teal);
+  color: var(--blue);
   font-weight: 700;
 }
 .score strong {
@@ -662,29 +670,29 @@ td:nth-child(2) {
 progress {
   width: 100%;
   height: 9px;
-  accent-color: #83a6b0;
+  accent-color: #79afd6;
   border: 0;
   border-radius: 10px;
   overflow: hidden;
-  background: #eff4f5;
+  background: #eaf3fb;
 }
 progress::-webkit-progress-bar {
-  background: #eff4f5;
+  background: #eaf3fb;
 }
 progress::-webkit-progress-value {
-  background: #83a6b0;
+  background: #79afd6;
   border-radius: 10px;
 }
 .score:first-child progress {
-  accent-color: var(--teal);
+  accent-color: var(--blue);
 }
 .score:first-child progress::-webkit-progress-value {
-  background: var(--teal);
+  background: var(--blue);
 }
 summary {
   padding: 17px 26px;
   font-weight: 650;
-  color: var(--teal);
+  color: var(--blue);
   cursor: pointer;
   border-top: 1px solid var(--fine);
 }
@@ -703,14 +711,14 @@ dialog {
   padding: 26px;
   max-height: 85dvh;
   overflow: auto;
-  box-shadow: 0 15px 48px #0927302b;
+  box-shadow: 0 15px 48px #102d542b;
 }
 dialog::backdrop {
-  background: #06293385;
+  background: #0a203b85;
 }
 dialog p {
   margin: 14px 0;
-  color: #405c65;
+  color: #354f6c;
 }
 dialog h3 {
   margin-top: 22px;
@@ -720,8 +728,8 @@ dialog h3 {
   white-space: pre-line;
   padding: 14px 17px;
   border-radius: 12px;
-  background: var(--mint);
-  color: var(--sea);
+  background: var(--glacier);
+  color: var(--navy);
   margin: 20px 0 10px;
   font-size: 1.14rem;
   overflow-wrap: anywhere;
@@ -735,12 +743,12 @@ dialog h3 {
 #notice,
 .receipt {
   margin-bottom: 18px;
-  background: #e2f5ef;
+  background: #dbf2ff;
   padding: 14px 22px;
   border-radius: 14px;
 }
 #notice {
-  background: #ffefdc;
+  background: #fff6af;
 }
 #retry {
   margin-left: 12px;
@@ -749,7 +757,7 @@ dialog h3 {
 .receipt {
   margin: 16px 0 0;
   gap: 10px;
-  color: #05564e;
+  color: #113c64;
 }
 .receipt button {
   white-space: nowrap;

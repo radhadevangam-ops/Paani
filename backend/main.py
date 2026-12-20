@@ -19,7 +19,7 @@ from . import store
 from .guard import PublicGuard
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.1.0")
+app = FastAPI(title="PAANI", version="2.2.0")
 app.add_middleware(PublicGuard)
 Source = Literal["resident", "simulated"]
 

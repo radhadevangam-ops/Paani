@@ -7,3 +7,9 @@ __pycache__/
 *.pyc
 *.log
 .DS_Store
+
+# Private records stay outside the public repository
+*.xlsx
+*.csv
+*.dump
+private-records/
