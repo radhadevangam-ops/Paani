@@ -316,7 +316,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.3.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.4.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;

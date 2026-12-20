@@ -1,17 +1,15 @@
-"""One public aggregate. No visit history or persistent visitor identifiers."""
+"""Count each resident page view without grouping by browser."""
 
 import secrets
 from threading import Lock
 from time import monotonic
 
-from fastapi import APIRouter, Query, Request, Response
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import store
 
 router = APIRouter()
-COOKIE = "paani_visit"
-WINDOW = 30 * 60
 PENDING_SECONDS = 60
 # The pilot runs a single worker. Pending requests contain only a random
 # challenge and its expiry. The read quota bounds their number to 600.
@@ -22,6 +20,7 @@ pending_lock = Lock()
 class PageOpen(BaseModel):
     # Clients cannot set a count, an event date or a visitor identity.
     model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=32, max_length=32, repr=False)
 
 
 def eligible(request: Request):
@@ -39,14 +38,6 @@ def eligible(request: Request):
         and headers.get("sec-fetch-site", "same-origin") == "same-origin"
         and headers.get("dnt") != "1"
         and headers.get("sec-gpc") != "1"
-    )
-
-
-def marker(request: Request, response: Response, value: str, seconds: int):
-    response.set_cookie(
-        COOKIE, value, max_age=seconds, path="/visits", httponly=True,
-        secure=request.url.hostname not in {"127.0.0.1", "localhost", "::1"},
-        samesite="strict",
     )
 
 
@@ -82,28 +73,24 @@ def counter(increment=False):
 
 
 @router.get("/visits")
-def total(request: Request, response: Response, opening: bool = Query(False, alias="open")):
-    # Ordinary reads and automatic updates never start or extend a session.
+def total(request: Request, opening: bool = Query(False, alias="open")):
+    # Each tab gets its own single-use confirmation, including immediate reloads.
     result = counter()
-    if opening and eligible(request) and request.cookies.get(COOKIE) != "active":
-        marker(request, response, issue_challenge(), PENDING_SECONDS)
+    if opening and eligible(request):
+        result["token"] = issue_challenge()
     return result
 
 
 @router.post("/visits", include_in_schema=False)
-def opened(request: Request, response: Response, payload: PageOpen):
+def opened(request: Request, payload: PageOpen):
     host = request.headers.get("host", "")
     allowed = {f"https://{host}"}
     if request.url.hostname in {"127.0.0.1", "localhost", "::1"}:
         allowed.add(f"http://{host}")
-    cookie = request.cookies.get(COOKIE, "")
     if (
         not eligible(request)
         or request.headers.get("origin") not in allowed
-        or (cookie != "active" and not consume(cookie))
+        or not consume(payload.token)
     ):
         return counter()
-    result = counter(increment=cookie != "active")
-    # After confirmation every browser has the same non-identifying marker.
-    marker(request, response, "active", WINDOW)
-    return result
+    return counter(increment=True)

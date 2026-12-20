@@ -15,13 +15,13 @@ PAANI estimates the next **reported water arrival** in one locality at a time. A
 
 The simulation uses synthetic reports so that you can try a missed arrival without adding anything to the resident database. Use the resident form only for actual arrivals in the selected locality.
 
-### Total visits
+### Total page views
 
-The public counter starts at zero when the counter is installed. It counts visits to the resident page after the first successful, visible load. Opens in the same browser within 30 minutes of the previous open share one visit. A person can return several times, and people can share a device. The number cannot establish how many individual residents used PAANI.
+Each successful, visible opening of the resident page adds one view, including immediate reloads, new tabs and back or forward navigation. Opening the page three times in the same browser adds three views. The total cannot establish how many individual residents used PAANI.
 
-The simulation, admin page, background updates, language changes and report actions do not increment the counter. Use [the counter preview](https://paani-yjo1.onrender.com/app/?preview=1) to look at the live dashboard without adding a visit. Report submissions from that page still affect the live database. Use the simulation to practice reporting.
+The simulation, admin page, background updates, switching between open tabs, refreshing report data and language changes do not increment the counter. Use [the counter preview](https://paani-yjo1.onrender.com/app/?preview=1) to look at the live dashboard without adding a view. Report submissions from that page still affect the live database. Use the simulation to practice reporting.
 
-Anyone can read the total and start time at [GET /visits](https://paani-yjo1.onrender.com/visits). The private database stores one counter row. It has no visit history, IP addresses or browser IDs. The page confirms each new open with a single-use, 60-second challenge and uses a temporary first-party cookie with the same active marker for everyone. Browser privacy signals, blocked cookies or blocked JavaScript can reduce the count. Clearing cookies can increase it. Common automated clients are filtered, but this figure is an estimate.
+Anyone can read the total and start time at [GET /visits](https://paani-yjo1.onrender.com/visits). The existing `total_visits` field holds the page view total. The page confirms each opening with its own single-use token so that duplicate network deliveries count only once. The counter uses no cookies and stores no individual viewing history, IP addresses or browser IDs. Browser privacy signals, blocked JavaScript, rate limits and network errors can reduce the count. Common automated clients are filtered, but this figure is an estimate.
 
 Keep the pilot on one worker. Pending challenges live in process memory and expire after 60 seconds. Before running multiple workers, share the one-use challenge store between workers. Keep the `paani_metrics` schema outside the public Data API. Reapplying `schema.sql` preserves the original start and total. Old spreadsheets, archived reports and simulations are never used to populate the counter.
 
@@ -95,8 +95,8 @@ The guard accepts JSON for writes. It limits bodies to 4 KiB or 64 KiB for simul
 | Simulation | 60 | 240 |
 | Administration | 24 | 90 |
 | Public database reads | 120 | 600 |
-| Visit count reads | 120 | 600 |
-| Visit confirmations | 30 | 180 |
+| Page view count reads | 120 | 600 |
+| Page view confirmations | 60 | 300 |
 
 The app keeps client addresses in memory for rate limiting and sends a Retry-After header on HTTP 429. The guard uses the ASGI client address. Configure Uvicorn's FORWARDED_ALLOW_IPS only for trusted proxies. People sharing an address may share a quota. Limits reset on restart and apply independently to each worker. They slow bursts but cannot verify whether reported arrivals are genuine. Use deployment-level limits for a larger audience. The admin API stays disabled until PAANI_ADMIN_KEY is configured.
 

@@ -518,8 +518,8 @@ function drawReceipts() {
   }
 }
 let visitSummary;
-let visitPending = false;
-let visitOpened = false;
+// This guard belongs to one navigation. It is never shared with another tab or reload.
+let pageView = { opened: false, pending: false };
 function drawVisits() {
   if (!visitSummary || demo) return;
   const since = date(visitSummary.started_at, true);
@@ -528,36 +528,34 @@ function drawVisits() {
   $("visits").hidden = false;
 }
 async function openVisit() {
-  const summary = await api("/visits?open=1");
-  if (document.hidden) return summary;
-  visitOpened = true;
-  // Never retry an ambiguous write. Later refreshes only read the aggregate.
-  return api("/visits", {}).catch(() => summary);
+  const { token, ...summary } = await api("/visits?open=1");
+  if (!token) return summary;
+  return api("/visits", { token }).catch(() => summary);
 }
 async function updateVisits() {
-  if (demo || !state || document.hidden || visitPending) return;
-  visitPending = true;
+  const view = pageView;
+  if (demo || !state || document.hidden || view.pending) return;
+  view.pending = true;
   try {
-    if (
-      visitOpened ||
-      new URLSearchParams(location.search).get("preview") === "1" ||
-      navigator.doNotTrack === "1" ||
-      navigator.globalPrivacyControl ||
-      navigator.cookieEnabled === false
-    ) {
-      visitSummary = await api("/visits");
-    } else {
-      // Let another tab finish setting the shared cookie before opening a session.
-      visitSummary = navigator.locks
-        ? await navigator.locks.request("paani-visit", openVisit)
-        : await openVisit();
-    }
+    const count =
+      !view.opened &&
+      new URLSearchParams(location.search).get("preview") !== "1" &&
+      navigator.doNotTrack !== "1" &&
+      !navigator.globalPrivacyControl;
+    // Polls and report actions only read the total, even after a failed confirmation.
+    view.opened = true;
+    const summary = await (count ? openVisit() : api("/visits"));
+    if (view !== pageView) return;
+    visitSummary = summary;
     drawVisits();
   } catch {
     // A counter outage must never interrupt water reports or imply a zero total.
-    $("visits").hidden = true;
+    if (view === pageView) {
+      visitSummary = null;
+      $("visits").hidden = true;
+    }
   } finally {
-    visitPending = false;
+    view.pending = false;
   }
 }
 async function refreshData() {
@@ -820,7 +818,13 @@ function tick() {
 }
 document.addEventListener("visibilitychange", tick);
 document.addEventListener("visibilitychange", () => {
-  if (!visitOpened && !document.hidden) void updateVisits();
+  if (!pageView.opened && !document.hidden) void updateVisits();
+});
+window.addEventListener("pageshow", (event) => {
+  // Back/forward cache restores a previous document without re-running init().
+  if (!event.persisted) return;
+  pageView = { opened: false, pending: false };
+  void updateVisits();
 });
 setInterval(tick, 15000);
 init();
