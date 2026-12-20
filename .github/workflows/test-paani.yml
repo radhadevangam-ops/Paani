@@ -46,6 +46,7 @@ jobs:
       - name: Check dashboard JavaScript
         run: |
           node --check frontend/script.js
+          node --check frontend/comparison.js
           node --check frontend/access.js
           node --check frontend/sw.js
       - name: Run forecast, API and isolated PostgreSQL tests

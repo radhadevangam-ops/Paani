@@ -46,6 +46,8 @@ Open [the local replay](http://127.0.0.1:8000/app/?demo=1). No database or API k
 2. Tap **+48 h**, then **Add simulated report**. The next reported arrival is on 5 December. Open **See each prediction and outcome** to check the 24-hour miss.
 3. Choose **One long gap**. Five checks have errors of 24, 0, 0, 0 and 0 hours. The average is 4.8 hours. The fourth smallest error is zero, so the app withholds a misleading zero-width range and shows the worst miss.
 4. Choose **Variable gaps** to see a nonzero provisional interval. Choose **Growing gaps** for a counterexample. Always repeating the latest gap gets 2 hours of mean absolute error versus 4.5 for PAANI across six checks.
+5. Try [alternating mornings](https://paani-yjo1.onrender.com/app/?demo=1&scenario=alternating). Eight daily arrivals alternate between 6 AM and 11 AM. The next estimate is 6 AM IST. The range remains wide because the earlier forecasts missed by hours. [Weekly pattern](https://paani-yjo1.onrender.com/app/?demo=1&scenario=weekly) uses the next weekday instead.
+6. Try [6 AM, midnight, 11 AM](https://paani-yjo1.onrender.com/app/?demo=1&scenario=irregular). The two gaps are 18 and 35 hours. PAANI marks the timing uncertain. [Recent gaps matter](https://paani-yjo1.onrender.com/app/?demo=1&scenario=recent) shows when a weighted average wins. Open **Forecast checks** to see which rule was chosen.
 
 The **Original example** preset replays 12 and 14 December at 6 AM and 16 December at 8 AM. The 49-hour median gives 18 December at 9 AM. Two gaps do not give a historical check yet.
 
@@ -55,10 +57,23 @@ All examples use synthetic December 2026 times. The browser can keep the scenari
 
 * [Report grouping](backend/forecast.py) anchors a group at the earliest arrival and combines reports within 15 minutes of it. The dashboard still shows the raw reports. This threshold is a provisional design choice. It may merge separate arrivals or split reports of the same event.
 * With two grouped arrivals, one gap gives an initial estimate. With four arrivals there are three gaps, enough to score the first forecast using the first two as history.
-* In each historical check only earlier gaps and their errors are available to the selection rule. It tries the median, arithmetic mean and most recent gap. PAANI starts with the median for five checks. It then uses the smallest accumulated absolute error in the current locality. The rules have equal sample counts. Ties use the listed order.
-* The PAANI score includes the initial five checks and every subsequent choice. It is not the score of whichever rule looks best after seeing all the outcomes. Five is a starting assumption and may adapt too slowly to a change in supply.
-* A provisional range uses the nearest-rank 80th percentile of the absolute errors of PAANI's past choices. Fewer than five checks or a zero radius suppress it. The lower end cannot precede the latest event. There is no calibrated probability of coverage.
+* A weekly schedule requires three consecutive weeks with one arrival per IST date. For each weekday the three times must be within 90 minutes of one another. If the weekday medians span two hours or more, PAANI uses the median time for the next weekday.
+* Otherwise PAANI looks for three repeats of a sequence of two to seven gaps, shortest first. Each position in the sequence must vary by at most 90 minutes, and the medians must span at least two hours. The median for the next position gives the forecast. A new report can break the pattern.
+* Without a qualifying pattern, PAANI starts with the median. After five completed checks, it chooses the smallest weighted mean absolute error among the median, mean, last gap and recent weighted average, in that tie order. Each step back multiplies a gap's weight by 0.65 in the recent average and an error's weight by 0.85 in the rule comparison.
+* Historical checks use only the arrivals and errors available before the event being scored. The bars show the ordinary mean absolute error for each baseline and for PAANI's actual sequence of choices, including its early misses.
+* A provisional range uses the nearest-rank 80th percentile of the last 5 to 12 absolute errors of PAANI's choices. The lower end cannot precede the latest event. A zero radius or fewer than five checks suppresses the range. These thresholds are pilot assumptions. The window has no guaranteed coverage.
+* The dashboard can show **Timing uncertain** for irregular early reports or a sudden large miss. When no pattern qualifies, a wide error range replaces a single time. A zero radius gives only a date. The API retains a numerical estimate for evaluation, including on uncertain rounds. Check the `timing` field before displaying it.
 * Calculations use at most 250 recent raw reports from a single locality and source. The display uses IST. Durations are descriptive. Historical checks replay **arrival order**, so late submissions can change a replay. Use saved predictions for prospective evaluation.
+
+## PAANI vs residents
+
+When a saved forecast is still ahead, choose **Estimate first** to enter a future time in IST within 30 days, or **Show PAANI’s estimate** to skip. The dashboard hides the prediction until a choice is made. The report form remains available. The preview and simulation do not accept estimates.
+
+The server accepts an estimate only while the saved forecast is pending and before its predicted time. Once an arrival is reported, it also excludes estimates submitted at or after the actual arrival. Revised, late and excluded forecasts do not count. The comparison uses only matched resident arrivals with eligible estimates. First it averages absolute resident errors within each arrival, then averages across arrivals. PAANI is scored on the same arrivals, each with equal weight. Lower mean absolute error is better.
+
+The [comparison endpoint](backend/comparison.py) accepts `forecast_id`, a timezone-aware `predicted_at` and a random 32-character hexadecimal `receipt` at `POST /localities/{id}/estimates`. The browser remembers the current choice per locality. The private `paani_comparison` schema stores the forecast ID, a receipt digest, the estimate and server submission time. Keep it outside the public Data API. The resident overview returns the open forecast ID and aggregate scores.
+
+Repeat submissions with the same receipt are rejected. Browser storage can be cleared and the forecast can be seen elsewhere. Participants choose whether to submit an estimate. These scores describe the submitted estimates and cannot establish unique participants or a general advantage over people.
 
 ## Resident setup
 
@@ -97,6 +112,7 @@ The guard accepts JSON for writes. It limits bodies to 4 KiB or 64 KiB for simul
 | Requests | Per client address | Total |
 | --- | ---: | ---: |
 | Submit report | 30 | 120 |
+| Submit estimate | 12 | 120 |
 | Undo | 12 | 60 |
 | Simulation | 60 | 240 |
 | Administration | 24 | 90 |

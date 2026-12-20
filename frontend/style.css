@@ -418,7 +418,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.5.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.6.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;
@@ -671,6 +671,60 @@ label,
 .demo .overview {
   border-color: #b9d8ef;
 }
+#round-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  max-width: 62%;
+}
+#round-actions button {
+  font-size: .92rem;
+  padding: 10px 13px;
+  min-height: 44px;
+  border-radius: 11px;
+}
+#enter-estimate {
+  background: white;
+  color: var(--navy);
+  box-shadow: inset 0 0 0 1px #b1d6ef;
+}
+#enter-estimate:hover { background: var(--paper); }
+#comparison {
+  margin-top: 20px;
+  padding: 19px 26px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 24px;
+  align-items: center;
+}
+#compare-title { font-size: 1.14rem; }
+#compare-note { margin: 5px 0 0; }
+#compare-stats { gap: 12px 26px; padding: 0; }
+#compare-stats strong { font-size: 1.2rem; }
+#comparison details { grid-column: 1/-1; }
+#comparison summary {
+  border: none;
+  width: fit-content;
+  padding: 8px 0 2px;
+  font-size: .91rem;
+}
+#comparison details p {
+  max-width: 82ch;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: .93rem;
+}
+#estimate-dialog { width: 455px; }
+#estimate-area {
+  color: var(--blue);
+  font-weight: 650;
+}
+#estimate-time { margin-top: 8px; }
+#estimate-error { color: #94201f; }
+#estimate-error:empty { display: none; }
+#estimate-hint { font-size: .94rem; }
+#submit-estimate { width: 100%; }
 .log {
   margin-top: 22px;
 }
@@ -919,6 +973,8 @@ html:lang(te) .hero {
   background-size: 100% auto;
 }
 @media (max-width: 1050px) {
+  #comparison { grid-template-columns: 1fr; }
+  #compare-stats:not(:empty) { margin: 16px 0 6px; }
   .grid {
     grid-template-columns: minmax(0, 1fr) minmax(315px, 35%);
     gap: 16px;
@@ -1046,6 +1102,13 @@ html:lang(te) .hero {
   }
 }
 @media (max-width: 620px) {
+  #round-actions {
+    max-width: 100%;
+    margin-top: 12px;
+  }
+  #round-actions button { font-size: .84rem; padding: 9px 10px; }
+  #comparison { padding: 16px 18px; margin-top: 14px; }
+  #compare-stats:not(:empty) { display: grid; grid-template-columns: 1fr 1fr; }
   .access button {
     font-size: 0.85rem;
     flex: 1 0 auto;

@@ -62,4 +62,30 @@ BEGIN
     END LOOP;
 END $$;
 INSERT INTO paani_metrics.visit_counter DEFAULT VALUES ON CONFLICT (singleton) DO NOTHING;
+
+-- Resident estimates. Only the application can read the individual entries.
+CREATE SCHEMA IF NOT EXISTS paani_comparison;
+REVOKE ALL ON SCHEMA paani_comparison FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS paani_comparison.resident_estimates (
+    forecast_id bigint NOT NULL REFERENCES public.paani_forecasts(id),
+    receipt_hash bytea NOT NULL CHECK (octet_length(receipt_hash) = 32),
+    predicted_at timestamptz NOT NULL,
+    submitted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (forecast_id, receipt_hash),
+    CHECK (isfinite(submitted_at) AND isfinite(predicted_at)),
+    CHECK (predicted_at > submitted_at AND predicted_at <= submitted_at + interval '720 hours')
+);
+ALTER TABLE paani_comparison.resident_estimates ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE paani_comparison.resident_estimates FROM PUBLIC;
+DO $$
+DECLARE
+    api_role text;
+BEGIN
+    FOR api_role IN
+        SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role')
+    LOOP
+        EXECUTE format('REVOKE ALL ON SCHEMA paani_comparison FROM %I', api_role);
+        EXECUTE format('REVOKE ALL ON TABLE paani_comparison.resident_estimates FROM %I', api_role);
+    END LOOP;
+END $$;
 COMMIT;

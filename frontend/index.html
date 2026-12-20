@@ -14,12 +14,13 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.5.0" />
+    <link rel="icon" href="drop.svg?v=2.6.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.5.0" />
-    <link rel="stylesheet" href="style.css?v=2.5.0" />
-    <script src="script.js?v=2.5.0" defer></script>
-    <script src="access.js?v=2.5.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.6.0" />
+    <link rel="stylesheet" href="style.css?v=2.6.0" />
+    <script src="comparison.js?v=2.6.0" defer></script>
+    <script src="script.js?v=2.6.0" defer></script>
+    <script src="access.js?v=2.6.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -81,7 +82,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.5.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.6.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -150,6 +151,10 @@
               <h2 id="prediction" aria-live="polite"></h2>
               <div id="day"></div>
               <p id="range"></p>
+              <div id="round-actions" hidden>
+                <button type="button" class="primary" id="show-estimate" data-te="PAANI అంచనా చూడండి">Show PAANI’s estimate</button>
+                <button type="button" id="enter-estimate" data-te="ముందు నా అంచనా చెబుతాను">Estimate first</button>
+              </div>
               <div class="progress" id="progress"><i></i><i></i><span id="stage"></span></div>
             </div>
             <div class="facts">
@@ -158,7 +163,7 @@
                 ><span data-te="చివరిసారి వచ్చిన సమయం">Last arrival</span><strong id="latest"></strong>
               </div>
               <div>
-                <svg><use href="#waves" /></svg><span data-te="అంచనా వ్యవధి">Estimated gap</span
+                <svg><use href="#waves" /></svg><span id="gap-label" data-te="అంచనా వ్యవధి">Estimated gap</span
                 ><strong id="gap"></strong>
               </div>
               <div>
@@ -210,6 +215,21 @@
           </section>
         </div>
         <div id="receipts" aria-live="polite"></div>
+        <section id="comparison" hidden aria-labelledby="compare-title">
+          <div class="comparison-copy">
+            <h2 id="compare-title" data-te="PAANI, నివాసుల అంచనాల పోలిక">PAANI vs residents</h2>
+            <p class="sub" id="compare-note" role="status"></p>
+          </div>
+          <div id="compare-stats" class="stats"></div>
+          <details>
+            <summary data-te="పోలిక ఎలా చేస్తాం?">How the comparison works</summary>
+            <p data-te="నీరు వచ్చే సమయానికి, PAANI ముందుగా భద్రపరిచిన సమయానికి ముందు పంపిన అంచనాలనే లెక్కిస్తాం. ఖచ్చితమైన సమయాన్ని చూపలేనప్పుడు కూడా పోలిక కోసం PAANI తన అంచనాను భద్రపరుస్తుంది. ప్రతి సరఫరాకు నివాసుల అంచనాల్లోని సగటు తేడాను లెక్కించి, అదే సరఫరాలకు PAANI తేడాతో పోలుస్తాం. ప్రతి సరఫరాకూ సమాన ప్రాధాన్యం. తక్కువ తేడా ఉంటే మెరుగైన అంచనా.">
+              Submit before water arrives and before PAANI’s saved estimate passes. Even when the timing is uncertain,
+              PAANI saves a time for scoring. For each arrival we average how far off residents were and compare that
+              with PAANI’s error. Each arrival counts equally. Smaller errors are better.
+            </p>
+          </details>
+        </section>
         <section class="log">
           <div class="tabs" role="tablist" aria-label="Reports and forecasts">
             <button id="tab-arrivals" role="tab" aria-controls="arrivals" aria-selected="true">
@@ -359,6 +379,25 @@
         Opened this link in WhatsApp? Use the menu to open it in your phone’s browser first.
       </p>
     </dialog>
+    <dialog id="estimate-dialog" aria-labelledby="estimate-title">
+      <div class="line">
+        <h2 id="estimate-title" data-te="తదుపరిసారి నీరు ఎప్పుడు వస్తుంది?">When will water arrive next?</h2>
+        <button class="round" aria-label="Close" data-dismiss>
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </div>
+      <p id="estimate-area"></p>
+      <form id="estimate-form">
+        <label for="estimate-time" data-te="మీ అంచనా (భారత కాలమానం)">Your estimated arrival (IST)</label>
+        <input type="datetime-local" id="estimate-time" aria-describedby="estimate-hint" required />
+        <p id="estimate-hint" data-te="రాబోయే 30 రోజుల్లో ఒక సమయాన్ని ఎంచుకోండి. నీరు ఇప్పటికే వచ్చి ఉంటే ఈ విండో మూసి, వచ్చిన సమయాన్ని నమోదు చేయండి. మీ అంచనా విడిగా ప్రదర్శించం. ఒకసారి పంపిన తర్వాత మార్చలేరు.">
+          Choose a future time within 30 days. If water has already arrived, close this and report the arrival.
+          Your estimate goes into a group score and can’t be edited once sent.
+        </p>
+        <p id="estimate-error" role="alert"></p>
+        <button class="primary" id="submit-estimate" data-te="నా అంచనా పంపండి">Submit my estimate</button>
+      </form>
+    </dialog>
     <dialog id="confirm" aria-labelledby="confirm-title">
       <h2 id="confirm-title" data-te="నివేదికను అందరికీ చూపించాలా?">Share this report?</h2>
       <strong id="confirm-value"></strong>
@@ -396,16 +435,20 @@
           a first estimate. Leave duration blank if water is still running.
         </p>
         <p
-          data-te="తొలి ఐదు పరీక్షల్లో మధ్యగత విరామాన్ని వాడతాం. తర్వాత మధ్యగత విలువ, సగటు, చివరి విరామంలో గతంలో తక్కువ పొరపాటు ఉన్నదాన్ని ఎంచుకుంటాం."
+          data-te="ఒకే క్రమం మూడు సార్లు పునరావృతమైతే దాన్ని గుర్తిస్తాం. 21 రోజులు వరుసగా రోజుకోసారి నీరు వస్తే, వారంలో ఒక్కో రోజు సమయాలను కూడా పరిశీలిస్తాం. క్రమం మారితే మళ్లీ ఇతర పద్ధతులను వాడతాం."
         >
-          For the first five checks, PAANI uses the median gap. Then it compares the median, mean and
-          last gap using only earlier errors and picks the rule with the smallest average miss.
+          PAANI checks for repeating gaps over three cycles. After 21 consecutive days with one
+          arrival per day it also checks for a weekly schedule in Indian time.
         </p>
         <p
-          data-te="గత పొరపాట్లలో 80వ పర్సెంటైల్ ఆధారంగా సమయ పరిధి చూపిస్తాం. అది హామీ కాదు. ఐదు పరీక్షల కన్నా తక్కువ ఉన్నా, పరిధి సున్నా అయినా దాన్ని చూపించం."
+          data-te="క్రమం కనిపించకపోతే మొదట మధ్యగత విరామం వాడతాం. ఐదు పరీక్షల తర్వాత మధ్యగతం, సగటు, చివరి విరామం, తాజా విరామాలకు ఎక్కువ ప్రాధాన్యమిచ్చే సగటును పోలుస్తాం. ఇటీవలి పొరపాట్లకు ఎక్కువ ప్రాధాన్యం ఇస్తాం."
         >
-          A time range uses the 80th percentile of previous absolute errors. We hide it with fewer than
-          five checks or a zero width. Water can still arrive outside it.
+          Without a pattern, PAANI starts with the median gap. After five checks it compares the median,
+          mean, last gap and an average that favours recent arrivals. Recent mistakes count more when choosing a rule.
+        </p>
+        <p data-te="సమయాల్లో ఎక్కువ తేడా ఉన్నప్పుడు ఒకే సమయాన్ని చూపించం. కనీసం ఐదు పరీక్షల తర్వాత, చివరి 12 పరీక్షల వరకు ఉన్న తేడాలతో సమయ పరిధిని నిర్ణయిస్తాం. ఆ పరిధి హామీ కాదు.">
+          When timings vary too much, the dashboard can withhold the exact time. A range uses the
+          80th percentile of the latest 5 to 12 errors. Water can arrive outside that range.
         </p>
         <p
           data-te="అంచనా ముందైతే నీరు తరువాత వచ్చింది. అంచనా ఆలస్యమైతే నీరు ముందే వచ్చింది. 30 సెకన్ల లోపు తేడా ఉంటే సమయానికి వచ్చినట్లు లెక్కిస్తాం."
@@ -415,6 +458,10 @@
         </p>
       </div>
       <h3 id="privacy-title" data-te="నివేదికలు మరియు గోప్యత">Reports and privacy</h3>
+      <p data-te="మీ అంచనా స్వచ్ఛందం. సర్వర్‌లో అంచనా సమయం, పంపిన సమయం, రసీదు హాష్ నిల్వ చేస్తాం. ఈ బ్రౌజర్‌లో ఆ అంచనాకు మాత్రమే ఒక రసీదు ఉంటుంది. అందరికీ మొత్తం ఫలితాలు మాత్రమే చూపిస్తాం.">
+        Estimating is optional. The server stores your estimate, submission time and a receipt digest.
+        Your browser remembers your choice for this forecast. Only group results are displayed.
+      </p>
       <p
         data-te="నివాసుల పేజీని తెరిచిన లేదా మళ్లీ లోడ్ చేసిన ప్రతిసారీ లెక్కిస్తాం. ఒకే వ్యక్తి పలుమార్లు పేజీని చూడవచ్చు. వివరాలు వాటంతట అవే మారినప్పుడు లేదా నమూనాను చూసినప్పుడు లెక్క పెరగదు. మొత్తం సంఖ్య, లెక్కింపు మొదలైన సమయం మాత్రమే భద్రపరుస్తాం."
       >

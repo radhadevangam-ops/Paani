@@ -43,6 +43,7 @@ class PublicGuard:
     def __init__(self, app):
         self.app = app
         self.reports = Window(30, 120)
+        self.estimates = Window(12, 120)
         self.undo = Window(12, 60)
         self.demo = Window(60, 240)
         self.visits = Window(60, 300)
@@ -59,6 +60,8 @@ class PublicGuard:
             return self.undo
         if method == "POST" and path == "/reports":
             return self.reports
+        if method == "POST" and path.startswith("/localities/") and path.endswith("/estimates"):
+            return self.estimates
         if method == "POST" and path == "/demo/replay":
             return self.demo
         if path == "/reports" or path == "/localities" or path.startswith("/localities/"):

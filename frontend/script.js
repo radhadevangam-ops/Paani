@@ -18,6 +18,11 @@ const scenarios = {
   miss: ["One long gap", "ఒక పెద్ద విరామం", [24, 24, 48, 24, 24, 24, 24]],
   mixed: ["Variable gaps", "మారే విరామాలు", [24, 26, 20, 28, 21, 27, 22, 24]],
   trend: ["Growing gaps", "పెరిగే విరామాలు", [20, 22, 24, 26, 28, 30, 32, 34]],
+  alternating: ["Alternating 6 AM and 11 AM", "ఉదయం 6, 11 మారుతూ", [29, 19, 29, 19, 29, 19, 29]],
+  weekly: ["Weekly pattern", "వారపు క్రమం", Array(3).fill([29, 19, 24, 27, 21, 30, 18]).flat()],
+  irregular: ["6 AM, midnight, 11 AM", "ఉదయం 6, అర్ధరాత్రి, ఉదయం 11", [18, 35]],
+  change: ["Schedule change", "సమయ మార్పు", [24, 24, 24, 24, 24, 24, 36, 36, 36]],
+  recent: ["Recent gaps matter", "ఇటీవలి విరామాలు", [24, 24, 24, 24, 24, 32, 28]],
   empty: ["Start empty", "ఖాళీగా మొదలు", []],
 };
 let telugu = false;
@@ -73,22 +78,20 @@ const istClock = new Intl.DateTimeFormat("en-US", {
   hour12: true,
 });
 const clock = (value) => istClock.format(new Date(value));
-const date = (value, year = false) =>
-  (telugu ? istTelugu : year ? istFull : istDate).format(new Date(value));
+const date = (value, year = false) => (telugu ? istTelugu : year ? istFull : istDate).format(new Date(value));
 const stamp = (value) => (value ? date(value) + " · " + clock(value) : "—");
 const localInput = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 16);
 const hours = (x) =>
-  x == null
-    ? "—"
-    : x > 0 && x < 0.01
-      ? t("< 1 min", "< 1 నిమి")
-      : Number(x.toFixed(2)) + t(" h", " గం.");
+  x == null ? "—" : x > 0 && x < 0.01 ? t("< 1 min", "< 1 నిమి") : Number(x.toFixed(2)) + t(" h", " గం.");
 const minutes = (n) => (n == null ? "—" : n + t(" min", " నిమి."));
 const rule = (key) =>
   ({
     median: t("Median", "మధ్యగతం"),
     mean: t("Mean", "సగటు"),
     last_interval: t("Last gap", "చివరి విరామం"),
+    recent_weighted: t("Recent average", "తాజా సగటు"),
+    cycle: t("Repeating gaps", "పునరావృతం"),
+    weekday: t("Weekday", "వారంలో రోజు"),
     policy: "PAANI",
   })[key];
 const area = (p) =>
@@ -119,9 +122,9 @@ function setLabels() {
   $("duration").placeholder = t("e.g. 30", "ఉదా. 30");
   $("guide").setAttribute("aria-label", t("How it works", "ఇది ఎలా పనిచేస్తుంది"));
   $("dismiss").setAttribute("aria-label", t("Close", "మూసివేయండి"));
-  document.querySelectorAll("[data-dismiss]").forEach((button) =>
-    button.setAttribute("aria-label", t("Close", "మూసివేయండి")),
-  );
+  document
+    .querySelectorAll("[data-dismiss]")
+    .forEach((button) => button.setAttribute("aria-label", t("Close", "మూసివేయండి")));
   $("qr-image").alt = t("QR code for the PAANI resident page", "PAANI నివాసుల పేజీ QR కోడ్");
   $("refresh").setAttribute("aria-label", t("Refresh reports", "తాజా వివరాలు"));
   $("refresh").title = $("refresh").getAttribute("aria-label");
@@ -138,16 +141,12 @@ function setLabels() {
   set("switch-label", demo ? t("Resident view", "నివాసుల కోసం") : t("Try simulation", "నమూనా చూడండి"));
   set(
     "mode",
-    demo
-      ? t("Simulation · Test data", "నమూనా · పరీక్ష డేటా")
-      : t("Resident reports", "నివాసుల నివేదికలు"),
+    demo ? t("Simulation · Test data", "నమూనా · పరీక్ష డేటా") : t("Resident reports", "నివాసుల నివేదికలు"),
   );
   set("pick-label", demo ? t("Test scenario", "ఉదాహరణ") : t("Locality", "ప్రాంతం"));
   set(
     "form-title",
-    demo
-      ? t("Add a test arrival", "నమూనా సరఫరా")
-      : t("Report an arrival", "నీరు వచ్చినట్లు నమోదు చేయండి"),
+    demo ? t("Add a test arrival", "నమూనా సరఫరా") : t("Report an arrival", "నీరు వచ్చినట్లు నమోదు చేయండి"),
   );
   set(
     "submit-label",
@@ -277,14 +276,42 @@ function drawEstimate(p) {
   const when = p.predicted_next_arrival;
   const range = p.prediction_window_start;
   const expired = !demo && when && Date.parse(p.prediction_window_end || when) <= Date.now();
-  const collapsed = p.backtest_count >= 5 && !range;
-  const timed = Boolean(when && !expired && !collapsed);
+  const hidden = comparison.concealed();
+  const uncertain = p.timing === "uncertain" || p.timing === "broad";
+  const timed = Boolean(when && !hidden && !expired && !uncertain && p.timing !== "date_only");
+  $("round-actions").hidden = !hidden;
+  const span = hours(p.recent_gap_min) + " – " + hours(p.recent_gap_max);
+  const showRecent = uncertain || p.timing === "date_only";
+  set(
+    "gap-label",
+    !hidden && showRecent ? t("Recent gaps", "తాజా విరామాలు") : t("Estimated gap", "అంచనా వ్యవధి"),
+  );
+  set("gap", hidden ? "—" : showRecent ? span : hours(p.next_gap_hours));
+  set("latest", p.latest_arrival ? stamp(p.latest_arrival) : t("No reports", "వివరాలు లేవు"));
+  set("events", String(p.observations));
   $("prediction").classList.toggle("has-time", timed);
   $("progress").hidden = p.observations >= 2;
   $("progress").classList.toggle("partial", p.observations === 1);
   set("stage", t(p.observations + " of 2 arrivals", "2లో " + p.observations + " నమోదయ్యాయి"));
   set("day", "");
-  if (!when) {
+  if (hidden) {
+    set(
+      "prediction",
+      showRecent ? t("Timing uncertain", "సమయం అనిశ్చితం") : t("Forecast ready", "అంచనా సిద్ధంగా ఉంది"),
+    );
+    set(
+      "range",
+      showRecent
+        ? t(
+            "We can’t give a precise time. See the details or enter your own estimate first.",
+            "ఖచ్చితమైన సమయం చెప్పలేం. వివరాలు చూడండి లేదా ముందుగా మీ అంచనా పంపండి.",
+          )
+        : t(
+            "See PAANI’s forecast or enter your own time first.",
+            "PAANI అంచనా చూడండి లేదా ముందుగా మీ అంచనా పంపండి.",
+          ),
+    );
+  } else if (!when) {
     set(
       "prediction",
       p.observations
@@ -312,7 +339,16 @@ function drawEstimate(p) {
         "కొత్త నివేదిక లేదు. ఎవరూ నమోదు చేయకపోయినా నీరు వచ్చి ఉండొచ్చు.",
       ),
     );
-  } else if (collapsed) {
+  } else if (p.timing === "uncertain") {
+    set("prediction", t("Timing uncertain", "సమయం అనిశ్చితం"));
+    set(
+      "range",
+      t(
+        "Recent gaps vary too much to suggest a time. Check after the next report.",
+        "తాజా విరామాల్లో తేడా ఎక్కువగా ఉంది. తదుపరి నివేదిక తర్వాత చూడండి.",
+      ),
+    );
+  } else if (p.timing === "date_only") {
     set("prediction", t("Around ", "సుమారు ") + date(when, true));
     set(
       "range",
@@ -322,13 +358,30 @@ function drawEstimate(p) {
       ),
     );
   } else {
-    set("prediction", clock(when));
-    set("day", date(when, true) + " · IST");
+    set("prediction", uncertain ? t("Wide time range", "విస్తృత సమయ పరిధి") : clock(when));
+    const pattern =
+      p.forecast_method === "weekday"
+        ? t("Weekly pattern", "వారపు క్రమం")
+        : t(
+            "A pattern repeats every " + p.pattern_period + " arrivals",
+            "ప్రతి " + p.pattern_period + " సరఫరాలకు ఒకే క్రమం",
+          );
+    set("day", uncertain ? t("Timing uncertain · IST", "సమయం అనిశ్చితం · IST") : date(when, true) + " · IST");
     if (range) {
       const end = p.prediction_window_end;
-      const startText = date(range, true) === date(when, true) ? clock(range) : stamp(range);
-      const endText = date(end, true) === date(when, true) ? clock(end) : stamp(end);
-      set("range", t("Estimated window ", "అంచనా పరిధి ") + startText + " – " + endText);
+      const includeDates = uncertain || date(range, true) !== date(end, true);
+      const startText = includeDates ? stamp(range) : clock(range);
+      const endText = includeDates ? stamp(end) : clock(end);
+      set(
+        "range",
+        (p.pattern_period ? pattern + ". " : "") +
+          t("Estimated window ", "అంచనా పరిధి ") +
+          startText +
+          " – " +
+          endText,
+      );
+    } else if (p.pattern_period) {
+      set("range", pattern + t(". The next arrival can still vary.", ". వచ్చే సమయం మారవచ్చు."));
     } else {
       set(
         "range",
@@ -339,9 +392,6 @@ function drawEstimate(p) {
       );
     }
   }
-  set("latest", p.latest_arrival ? stamp(p.latest_arrival) : t("No reports", "వివరాలు లేవు"));
-  set("gap", hours(p.next_gap_hours));
-  set("events", String(p.observations));
 }
 function row(id, cells) {
   const tr = document.createElement("tr");
@@ -412,7 +462,8 @@ function drawChecks(p) {
   if (!count) return;
   const results = p.backtest_mae_hours;
   const max = Math.max(0.001, ...Object.values(results));
-  for (const key of ["policy", "median", "mean", "last_interval"]) {
+  for (const key of ["policy", "median", "mean", "last_interval", "recent_weighted"]) {
+    if (results[key] == null) continue;
     const block = document.createElement("div");
     block.className = "score";
     const bar = document.createElement("progress");
@@ -454,10 +505,17 @@ function drawLedger(data) {
     revised: t("Revised", "సవరణ"),
     excluded: t("Excluded", "తొలగించాం"),
   };
+  const withheld = ["uncertain", "broad", "date_only"].includes(data.prediction.timing);
   for (const f of data.ledger)
     row("ledger", [
       stamp(f.issued_at),
-      stamp(f.predicted_at),
+      f.status !== "pending"
+        ? stamp(f.predicted_at)
+        : comparison.concealed()
+          ? t("Hidden", "దాచాం")
+          : withheld
+            ? t("Timing uncertain", "సమయం అనిశ్చితం")
+            : stamp(f.predicted_at),
       stamp(f.actual_arrival),
       labels[f.status],
       errorText(f),
@@ -466,6 +524,7 @@ function drawLedger(data) {
 function render(data) {
   state = data;
   drawEstimate(data.prediction);
+  comparison.draw();
   drawHistory(data.reports);
   drawChecks(data.prediction);
   if (!demo) {
@@ -649,8 +708,12 @@ async function init() {
     document.querySelector(".dot").hidden = false;
     setLabels();
     if (demo) {
+      const selected = new URLSearchParams(location.search).get("scenario");
       const saved = readSession(demoKey);
-      if (saved && Object.hasOwn(scenarios, saved.key) && Array.isArray(saved.reports)) {
+      if (selected && Object.hasOwn(scenarios, selected)) {
+        select.value = selected;
+        await replay(seed(selected));
+      } else if (saved && Object.hasOwn(scenarios, saved.key) && Array.isArray(saved.reports)) {
         select.value = saved.key;
         try {
           await replay(saved.reports);
@@ -785,9 +848,7 @@ input.oninput = () => {
 };
 select.onchange = () => load();
 $("reset-demo").onclick = () => load();
-document
-  .querySelectorAll("[data-gap]")
-  .forEach((btn) => (btn.onclick = () => fill(Number(btn.dataset.gap))));
+document.querySelectorAll("[data-gap]").forEach((btn) => (btn.onclick = () => fill(Number(btn.dataset.gap))));
 $("refresh").onclick = () => (state ? load(false) : $("retry").click());
 $("retry").onclick = () => (select.value ? load(!state) : init());
 $("lang").onclick = () => {
@@ -815,10 +876,11 @@ $("guide").onclick = () => about(false);
 $("privacy").onclick = () => about(true);
 $("dismiss").onclick = () => $("about").close();
 function tick() {
-  if (demo || !state || busy || document.hidden || $("confirm").open) return;
+  if (demo || !state || busy || document.hidden || $("confirm").open || $("estimate-dialog").open) return;
   bounds();
   if (autoTime && document.activeElement !== input) input.value = localInput(Date.now());
-  drawEstimate(state.prediction);
+  if (!$("round-actions").hidden && !comparison.concealed()) render(state);
+  else drawEstimate(state.prediction);
   if (receipts.some((r) => r.until <= Date.now())) drawReceipts();
   if (Date.now() - lastRead >= 120000 && $("notice").hidden && !form.contains(document.activeElement))
     load(false);
@@ -834,4 +896,5 @@ window.addEventListener("pageshow", (event) => {
   void updateVisits();
 });
 setInterval(tick, 15000);
+comparison.bind();
 init();

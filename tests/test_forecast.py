@@ -27,16 +27,17 @@ class ForecastTests(TestCase):
         self.assertEqual(arrival_events(arrivals), [START, arrivals[0]])
 
     def test_long_gap_changes_methods(self):
-        self.assertEqual(
-            candidates([24, 24, 48]), {"median": 24, "mean": 32, "last_interval": 48}
-        )
+        options = candidates([24, 24, 48])
+        self.assertAlmostEqual(options.pop("recent_weighted"), 35.580217129)
+        self.assertEqual(options, {"median": 24, "mean": 32, "last_interval": 48})
 
     def test_zero_width_after_day_long_miss(self):
         data = forecast(times([24, 24, 48, 24, 24, 24, 24]))
         self.assertEqual([t["error_hours"] for t in data["trials"]], [24, 0, 0, 0, 0])
         self.assertEqual(
             data["backtest_mae_hours"],
-            {"median": 4.8, "mean": 9.36, "last_interval": 9.6, "policy": 4.8},
+            {"median": 4.8, "mean": 9.36, "last_interval": 9.6, "recent_weighted": 9.747,
+             "policy": 4.8},
         )
         self.assertIsNone(data["prediction_window_start"])
         self.assertIsNone(data["prediction_window_end"])

@@ -1,0 +1,120 @@
+"""Synthetic arrival histories for pattern recognition and past-only replay."""
+
+from datetime import datetime, timedelta, timezone
+from unittest import TestCase
+
+from backend.forecast import forecast
+
+IST = timezone(timedelta(hours=5, minutes=30))
+MONDAY = datetime(2026, 11, 2, tzinfo=IST)
+
+
+def daily(hours):
+    return [MONDAY + timedelta(days=day, hours=hour) for day, hour in enumerate(hours)]
+
+
+def from_gaps(gaps):
+    arrivals = [MONDAY + timedelta(hours=6)]
+    for gap in gaps:
+        arrivals.append(arrivals[-1] + timedelta(hours=gap))
+    return arrivals
+
+
+def weekly():
+    # Local Mondays at midnight are still Sunday in UTC. Other days vary by minutes.
+    reports = daily([0, 11, 6, 19, 7, 12, 15] * 4)
+    return [
+        (time + timedelta(minutes=0 if day % 7 == 0 else (day * 3) % 5 - 2))
+        .astimezone(timezone.utc)
+        for day, time in enumerate(reports)
+    ]
+
+
+class PatternTests(TestCase):
+    def test_alternating_mornings_after_eight_days(self):
+        reports = daily([6, 11] * 4)
+        result = forecast(reports)
+        self.assertEqual(result["forecast_method"], "cycle")
+        self.assertEqual(result["pattern_period"], 2)
+        self.assertEqual(result["next_gap_hours"], 19)
+        self.assertEqual(result["predicted_next_arrival"], MONDAY + timedelta(days=8, hours=6))
+
+    def test_three_daily_times_return_to_midnight(self):
+        reports = daily([6, 0, 11] * 3 + [6])
+        result = forecast(reports)
+        self.assertEqual(result["forecast_method"], "cycle")
+        self.assertEqual(result["pattern_period"], 3)
+        self.assertEqual(result["next_gap_hours"], 18)
+        self.assertEqual(result["predicted_next_arrival"], MONDAY + timedelta(days=10))
+
+    def test_two_to_seven_gap_cycles_require_three_repetitions(self):
+        for period in range(2, 8):
+            with self.subTest(period=period):
+                gaps = [40, 19, 33, 14, 50, 22, 43][:period]
+                reports = from_gaps(gaps * 3)
+                self.assertNotEqual(forecast(reports[:-1])["forecast_method"], "cycle")
+                result = forecast(reports)
+                self.assertEqual(result["forecast_method"], "cycle")
+                self.assertEqual(result["pattern_period"], period)
+                self.assertEqual(result["next_gap_hours"], gaps[0])
+
+    def test_weekday_uses_three_weeks_of_indian_dates(self):
+        reports = weekly()
+        self.assertNotEqual(forecast(reports[:20])["forecast_method"], "weekday")
+        result = forecast(reports[:21])
+        self.assertEqual(result["forecast_method"], "weekday")
+        self.assertEqual(result["predicted_next_arrival"], MONDAY + timedelta(weeks=3))
+        # Dropping one local date breaks the run even with 21 observations.
+        with_missing_day = reports[:10] + reports[11:22]
+        self.assertNotEqual(forecast(with_missing_day)["forecast_method"], "weekday")
+
+    def test_large_disruption_ends_alternation(self):
+        result = forecast(from_gaps([29, 19] * 4 + [65]))
+        self.assertNotEqual(result["forecast_method"], "cycle")
+        self.assertIsNone(result["pattern_period"])
+        self.assertEqual(result["timing"], "uncertain")
+
+    def test_sparse_erratic_reports_do_not_suggest_precision(self):
+        for gaps in ([18, 35], [30, 23], [9, 64], [7, 54, 11]):
+            with self.subTest(gaps=gaps):
+                result = forecast(from_gaps(gaps))
+                self.assertEqual(result["timing"], "uncertain")
+                self.assertIsNone(result["pattern_period"])
+                self.assertIsNone(result["prediction_window_start"])
+                self.assertIsNone(result["prediction_window_end"])
+
+    def test_recent_weighting_tracks_a_schedule_change(self):
+        old = forecast(from_gaps([24] * 6))
+        new = forecast(from_gaps([24] * 6 + [48, 48]))
+        candidates = new["candidate_hours"]
+        methods = {"median", "mean", "last_interval", "recent_weighted"}
+        self.assertTrue(methods.issubset(candidates))
+        self.assertTrue((methods | {"policy"}).issubset(new["backtest_mae_hours"]))
+        self.assertEqual(old["candidate_hours"]["recent_weighted"], 24)
+        self.assertGreater(candidates["recent_weighted"], candidates["mean"])
+        self.assertLessEqual(candidates["recent_weighted"], 48)
+        self.assertGreater(new["backtest_mae_hours"]["recent_weighted"], 0)
+
+    def test_recent_average_can_win_and_be_replayed(self):
+        reports = from_gaps([24] * 5 + [32, 28])
+        result = forecast(reports)
+        self.assertEqual(result["forecast_method"], "recent_weighted")
+        self.assertEqual(result["next_gap_hours"], 27.386)
+        outcome = reports[-1] + timedelta(hours=29)
+        trial = forecast(reports + [outcome])["trials"][-1]
+        self.assertEqual(trial["method"], "recent_weighted")
+        self.assertEqual(trial["predicted_hours"], result["next_gap_hours"])
+
+    def test_replay_matches_forecasts_made_before_each_arrival(self):
+        for name, reports in (
+            ("alternating", from_gaps([29, 19] * 5 + [65, 24])),
+            ("weekly", weekly()),
+        ):
+            trials = forecast(reports)["trials"]
+            self.assertEqual(len(trials), len(reports) - 3)
+            for index, trial in enumerate(trials, start=3):
+                with self.subTest(history=name, known_arrivals=index):
+                    prior = forecast(reports[:index])
+                    self.assertEqual(trial["report_number"], index + 1)
+                    self.assertEqual(trial["method"], prior["forecast_method"])
+                    self.assertEqual(trial["predicted_hours"], prior["next_gap_hours"])

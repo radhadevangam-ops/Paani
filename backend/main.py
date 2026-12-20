@@ -15,13 +15,14 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
-from . import store, visits
+from . import comparison, store, visits
 from .guard import PublicGuard
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.5.0")
+app = FastAPI(title="PAANI", version="2.6.0")
 app.add_middleware(PublicGuard)
 app.include_router(visits.router)
+app.include_router(comparison.router)
 Source = Literal["resident", "simulated"]
 
 
@@ -88,6 +89,7 @@ async def invalid_input(request, exc):
     hints = {
         "duration_minutes": "Enter a whole number of minutes from 1 to 1440.",
         "actual_arrival": "Enter a valid arrival date and time with a time zone.",
+        "predicted_at": "Enter a valid estimate with a date, time and time zone.",
         "locality_id": "Select a valid locality.",
         "name": "Use a locality name with 1 to 80 printable characters.",
         "reports": "Send a list of at most 250 simulated reports.",
@@ -258,6 +260,7 @@ def overview(lid: int, source: Source = "resident"):
             "ledger_summary": (
                 store.ledger_summary(db, lid) if source == "resident" else store.empty_summary()
             ),
+            **({"comparison": comparison.summary(db, lid)} if source == "resident" else {}),
         }
 
 
