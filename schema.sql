@@ -39,4 +39,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS paani_one_pending ON public.paani_forecasts
 ALTER TABLE public.localities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.paani_forecasts ENABLE ROW LEVEL SECURITY;
+
+-- Public total visits. Only the application owner can access the counter.
+CREATE SCHEMA IF NOT EXISTS paani_metrics;
+REVOKE ALL ON SCHEMA paani_metrics FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS paani_metrics.visit_counter (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    total_visits bigint NOT NULL DEFAULT 0 CHECK (total_visits >= 0)
+);
+ALTER TABLE paani_metrics.visit_counter ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE paani_metrics.visit_counter FROM PUBLIC;
+DO $$
+DECLARE
+    api_role text;
+BEGIN
+    FOR api_role IN
+        SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role')
+    LOOP
+        EXECUTE format('REVOKE ALL ON SCHEMA paani_metrics FROM %I', api_role);
+        EXECUTE format('REVOKE ALL ON TABLE paani_metrics.visit_counter FROM %I', api_role);
+    END LOOP;
+END $$;
+INSERT INTO paani_metrics.visit_counter DEFAULT VALUES ON CONFLICT (singleton) DO NOTHING;
 COMMIT;

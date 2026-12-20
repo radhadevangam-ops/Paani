@@ -45,10 +45,14 @@ class PublicGuard:
         self.reports = Window(30, 120)
         self.undo = Window(12, 60)
         self.demo = Window(60, 240)
+        self.visits = Window(30, 180)
+        self.visit_reads = Window(120, 600)
         self.admin = Window(24, 90)
         self.reads = Window(120, 600)
 
     def bucket(self, method, path):
+        if path == "/visits":
+            return self.visits if method == "POST" else self.visit_reads
         if path.startswith("/admin/") or (method == "POST" and path == "/localities"):
             return self.admin
         if method == "POST" and path.startswith("/reports/") and path.endswith("/undo"):

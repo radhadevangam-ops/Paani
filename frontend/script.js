@@ -107,6 +107,7 @@ const errorText = (item) =>
       : hours(item.error_hours) + " " + direction(item.direction);
 function setLabels() {
   document.documentElement.lang = t("en", "te");
+  drawVisits();
   document.querySelectorAll("[data-te]").forEach((el) => {
     el.dataset.en ??= el.textContent;
     el.textContent = t(el.dataset.en, el.dataset.te);
@@ -516,10 +517,54 @@ function drawReceipts() {
     $("receipts").append(div);
   }
 }
+let visitSummary;
+let visitPending = false;
+let visitOpened = false;
+function drawVisits() {
+  if (!visitSummary || demo) return;
+  const since = date(visitSummary.started_at, true);
+  set("visit-total", visitSummary.total_visits.toLocaleString("en-IN"));
+  set("visit-since", t("since " + since, since + " నుంచి"));
+  $("visits").hidden = false;
+}
+async function openVisit() {
+  const summary = await api("/visits?open=1");
+  if (document.hidden) return summary;
+  visitOpened = true;
+  // Never retry an ambiguous write. Later refreshes only read the aggregate.
+  return api("/visits", {}).catch(() => summary);
+}
+async function updateVisits() {
+  if (demo || !state || document.hidden || visitPending) return;
+  visitPending = true;
+  try {
+    if (
+      visitOpened ||
+      new URLSearchParams(location.search).get("preview") === "1" ||
+      navigator.doNotTrack === "1" ||
+      navigator.globalPrivacyControl ||
+      navigator.cookieEnabled === false
+    ) {
+      visitSummary = await api("/visits");
+    } else {
+      // Let another tab finish setting the shared cookie before opening a session.
+      visitSummary = navigator.locks
+        ? await navigator.locks.request("paani-visit", openVisit)
+        : await openVisit();
+    }
+    drawVisits();
+  } catch {
+    // A counter outage must never interrupt water reports or imply a zero total.
+    $("visits").hidden = true;
+  } finally {
+    visitPending = false;
+  }
+}
 async function refreshData() {
   const data = await api("/localities/" + select.value + "/overview");
   lastRead = Date.now();
   render(data);
+  void updateVisits();
 }
 async function replay(reports) {
   const data = await api("/demo/replay", { reports });
@@ -774,5 +819,8 @@ function tick() {
     load(false);
 }
 document.addEventListener("visibilitychange", tick);
+document.addEventListener("visibilitychange", () => {
+  if (!visitOpened && !document.hidden) void updateVisits();
+});
 setInterval(tick, 15000);
 init();
