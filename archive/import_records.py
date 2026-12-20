@@ -98,7 +98,9 @@ def append(db, lid, alias, rows):
         if not place:
             raise ValueError("Unknown locality.")
         name = "Pilot area" if place[0] == "string" else place[0]
-        if name.casefold() != alias.casefold():
+        # The original workbook used this alias for the same supply area.
+        legacy = name.casefold() == "mandalapalli" and alias.casefold() == "pilot area"
+        if name.casefold() != alias.casefold() and not legacy:
             raise ValueError("The area does not match the database locality.")
         with db.cursor() as cur:
             cur.executemany(

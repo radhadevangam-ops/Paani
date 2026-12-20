@@ -4,16 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#102d54" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PAANI" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
     <title>PAANI · Water supply tracker</title>
     <meta
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.4.0" />
+    <link rel="icon" href="drop.svg?v=2.5.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.4.0" />
-    <link rel="stylesheet" href="style.css?v=2.4.0" />
-    <script src="script.js?v=2.4.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.5.0" />
+    <link rel="stylesheet" href="style.css?v=2.5.0" />
+    <script src="script.js?v=2.5.0" defer></script>
+    <script src="access.js?v=2.5.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -58,10 +64,24 @@
         <circle cx="12" cy="12" r="9.5" />
         <path d="M12 11v5M12 7.5v.1" />
       </symbol>
+      <symbol id="qr-icon" viewBox="0 0 24 24">
+        <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3m-7 4h3m4-1v1h-1"/>
+        <path d="M6.5 6.5h.1m10.9 0h.1m-11.1 11h.1" stroke-width="2.6"/>
+      </symbol>
+      <symbol id="phone-icon" viewBox="0 0 24 24">
+        <rect x="5" y="2" width="14" height="20" rx="3" />
+        <path d="M9 10h6m-3-3v6m-1 5h2" />
+      </symbol>
+      <symbol id="download-icon" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+      </symbol>
+      <symbol id="share-icon" viewBox="0 0 24 24">
+        <path d="M12 14V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3"/>
+      </symbol>
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.4.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.5.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -95,6 +115,16 @@
               <span id="visit-since"></span>
             </span>
           </div>
+        </div>
+        <div class="access" id="access" hidden>
+          <button id="show-qr" aria-haspopup="dialog">
+            <svg aria-hidden="true"><use href="#qr-icon" /></svg>
+            <span data-te="QR కోడ్">Share QR</span>
+          </button>
+          <button id="install" aria-haspopup="dialog">
+            <svg aria-hidden="true"><use href="#phone-icon" /></svg>
+            <span data-te="హోమ్ స్క్రీన్‌కు జోడించండి">Add to Home Screen</span>
+          </button>
         </div>
         <div class="sync" id="sync" hidden>
           <span id="updated"></span
@@ -275,6 +305,60 @@
         <a href="admin.html" id="admin" hidden>Manage reports</a>
       </footer>
     </main>
+    <dialog id="share-dialog" class="access-dialog" aria-labelledby="share-title">
+      <div class="line">
+        <h2 id="share-title" data-te="PAANIని పంచుకోండి">Share PAANI</h2>
+        <button class="round" aria-label="Close" data-dismiss autofocus>
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </div>
+      <p data-te="నీటి సరఫరా వివరాలు చూడటానికి ఫోన్ కెమెరాతో ఈ కోడ్‌ను స్కాన్ చేయండి.">
+        Scan with a phone camera to open the resident page.
+      </p>
+      <div class="qr-panel">
+        <img id="qr-image" src="PAANI-QR.png" width="225" height="225" alt="PAANI QR code" />
+        <a id="resident-link" href="https://paani-yjo1.onrender.com/app/">paani-yjo1.onrender.com/app/</a>
+      </div>
+      <div class="share-actions">
+        <a class="primary" href="PAANI-QR.png" download="PAANI-QR.png">
+          <svg aria-hidden="true"><use href="#download-icon" /></svg>
+          <span data-te="QR సేవ్ చేయండి">Save QR</span>
+        </a>
+        <button id="send-qr" hidden>
+          <svg aria-hidden="true"><use href="#share-icon" /></svg>
+          <span data-te="పంచుకోండి">Share</span>
+        </button>
+        <button id="copy-link" data-te="లింక్ కాపీ">Copy link</button>
+      </div>
+      <span class="share-result" id="share-status" role="status"></span>
+    </dialog>
+    <dialog id="install-dialog" class="access-dialog" aria-labelledby="install-title">
+      <div class="line">
+        <h2 id="install-title" data-te="హోమ్ స్క్రీన్‌కు జోడించండి">Add to Home Screen</h2>
+        <button class="round" aria-label="Close" data-dismiss autofocus>
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </div>
+      <div class="app-preview">
+        <img src="icon-192.png" width="56" height="56" alt="" />
+        <div><strong>PAANI</strong>
+          <span data-te="తాజా వివరాలకు ఇంటర్నెట్ అవసరం.">Live reports need an internet connection.</span>
+        </div>
+      </div>
+      <button id="install-now" class="primary" data-te="PAANI ఇన్‌స్టాల్ చేయండి" hidden>Install PAANI</button>
+      <h3>iPhone &amp; iPad</h3>
+      <p data-te="Safariలో PAANIని తెరవండి. Share నొక్కి, అవసరమైతే View More నొక్కండి. Add to Home Screen ఎంచుకోండి. Open as Web App కనిపిస్తే ఆన్ చేసి Add నొక్కండి.">
+        Open PAANI in Safari. Tap Share, then View More if needed. Choose Add to Home Screen.
+        Turn on Open as Web App if shown, then tap Add.
+      </p>
+      <h3>Android</h3>
+      <p data-te="Chromeలో PAANIని తెరిచి ⋮ నొక్కండి. Add to Home screen లేదా Install app ఎంచుకుని నిర్ధారించండి.">
+        Open PAANI in Chrome. Tap ⋮ and choose Add to Home screen or Install app, then confirm.
+      </p>
+      <p class="install-note" data-te="WhatsAppలో లింక్ తెరిచారా? ముందుగా ఫోన్ బ్రౌజర్‌లో తెరవండి.">
+        Opened this link in WhatsApp? Use the menu to open it in your phone’s browser first.
+      </p>
+    </dialog>
     <dialog id="confirm" aria-labelledby="confirm-title">
       <h2 id="confirm-title" data-te="నివేదికను అందరికీ చూపించాలా?">Share this report?</h2>
       <strong id="confirm-value"></strong>

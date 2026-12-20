@@ -92,7 +92,9 @@ const rule = (key) =>
     policy: "PAANI",
   })[key];
 const area = (p) =>
-  ["string", "Pilot area"].includes(p.name) ? t("Pilot area", "ప్రయోగ ప్రాంతం") : p.name;
+  ["string", "Pilot area", "Village water supply"].includes(p.name)
+    ? t("Village water supply", "గ్రామ నీటి సరఫరా")
+    : p.name;
 const direction = (key) =>
   ({
     early: t("early", "ముందు"),
@@ -117,6 +119,10 @@ function setLabels() {
   $("duration").placeholder = t("e.g. 30", "ఉదా. 30");
   $("guide").setAttribute("aria-label", t("How it works", "ఇది ఎలా పనిచేస్తుంది"));
   $("dismiss").setAttribute("aria-label", t("Close", "మూసివేయండి"));
+  document.querySelectorAll("[data-dismiss]").forEach((button) =>
+    button.setAttribute("aria-label", t("Close", "మూసివేయండి")),
+  );
+  $("qr-image").alt = t("QR code for the PAANI resident page", "PAANI నివాసుల పేజీ QR కోడ్");
   $("refresh").setAttribute("aria-label", t("Refresh reports", "తాజా వివరాలు"));
   $("refresh").title = $("refresh").getAttribute("aria-label");
   document.title =
@@ -622,6 +628,7 @@ async function init() {
     $("now").hidden = demo;
     $("tab-saved").hidden = demo;
     $("sync").hidden = demo;
+    $("access").hidden = demo;
     $("admin").hidden = demo || !config.admin_configured;
     select.replaceChildren();
     if (demo) {

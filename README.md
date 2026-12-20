@@ -6,7 +6,7 @@ PAANI estimates the next **reported water arrival** in one locality at a time. A
 
 ## Using the public pilot
 
-* Choose English or Telugu (తెలుగు). Check your area before reporting. **Pilot area** is a general label for the initial community. Visitors who want to explore the project can use **Try simulation**.
+* Choose English or Telugu (తెలుగు). Check that your water comes from the **Mandalapalli** supply area before reporting. Visitors who want to explore the project can use **Try simulation**.
 * Enter the actual start of the supply in Indian Standard Time. **Use now** fills in the current time. Leave the duration empty if supply is ongoing. Check your entry before confirming it.
 * The area, arrival and optional duration are public. The form does not request a name, phone number, street address or device location. Use **Undo report** in the same tab within ten minutes to exclude a mistake. A correction can be submitted afterwards. Excluded rows remain in storage for review.
 * **Arrival history** shows reports in reverse chronological order. **Forecast checks** replays reported arrival times. **Saved forecasts** compares estimates issued in advance with later reports. The two sets of results answer different questions.
@@ -14,6 +14,12 @@ PAANI estimates the next **reported water arrival** in one locality at a time. A
 * The tracker refreshes roughly every two minutes while visible and idle. An expired prediction is marked as passed. Never rely on this tracker as an official supply schedule.
 
 The simulation uses synthetic reports so that you can try a missed arrival without adding anything to the resident database. Use the resident form only for actual arrivals in the selected locality.
+
+### Share and install
+
+Open the [resident page](https://paani-yjo1.onrender.com/app/) and tap **Share QR** to show or save the [QR code](https://paani-yjo1.onrender.com/app/PAANI-QR.png). It opens the public resident page without any simulation, preview or tracking parameters. If the public address changes, regenerate the QR image and update the resident link in the dashboard.
+
+Tap **Add to Home Screen** to use the browser's install prompt or see instructions for Safari and Chrome. When opening a link from a messaging app, switch to the system browser first. The home screen icon opens the resident dashboard. Live reports need an internet connection. The service worker only shows a connection reminder if the dashboard cannot load. It never caches reports, forecasts or private data, and never queues submissions.
 
 ### Total page views
 
@@ -64,7 +70,7 @@ Use a separate staging database before connecting real data. Review [schema.sql]
 4. Open `/app/admin.html` on localhost or HTTPS. Create or rename localities and review, exclude or restore incorrect resident reports. Use locality names only. Keep household details out of all fields. Verify both the empty view and a test report on staging.
 5. On a configured server `/app/` defaults to resident mode. The test link `/app/?demo=1` remains isolated. Adding a resident report affects history. The resident API accepts timezone-aware arrivals from the preceding seven days through the present. Duration is optional and must be a whole number of minutes from 1 to 1440 when entered. The simulation still uses a duration.
 
-The tracker displays the original placeholder locality `string` as **Pilot area**. If needed, set a recognizable general area name from the management page. Avoid exact addresses. A rename keeps the same locality ID and report history. The management link appears only when both the database and admin key are configured.
+The public pilot uses **Mandalapalli**. On a new installation set a general supply area name from the management page. Avoid exact addresses. A rename keeps the same locality ID and report history. The management link appears only when both the database and admin key are configured.
 
 ### Stored forecasts
 
@@ -124,5 +130,5 @@ Keep the original files unchanged in two private locations. Work from copies, gi
 1. Apply [archive/setup.sql](archive/setup.sql) once in a transaction after the main schema. Keep this schema outside the Data API. No public site access is needed. The archive uses its own database clock for import timestamps.
 2. Install the test requirements in a local environment for the Excel reader. Keep the workbook outside the repository. Use the Arrivals sheet with the column names in [the importer](archive/import_records.py), B6 through I6. Data begins in row 7. Enter a short ID such as LOG01-007 with letters, digits, dots, underscores or hyphens. Give each documented arrival a date and time. Leave the duration empty if unknown.
 3. Run the offline check with `python -m archive.import_records /private/arrivals.xlsx --area "Pilot area"`. Review the source evidence, entry count, skipped rows and any duplicates. Incomplete documented arrivals stop the import. Retain partial entries in the master workbook and make a separate import copy containing reviewed rows.
-4. To import, set PAANI_ARCHIVE_DSN privately for the authorized owner using TLS. Add `--locality-id <id> --commit` to the check command after confirming both the ID and area. The placeholder locality displays as Pilot area. The importer inserts a batch in one transaction. Duplicate source IDs or identical arrival timestamps for the same area trigger a rollback. Check existing records before retrying an interrupted import.
+4. To import, set PAANI_ARCHIVE_DSN privately for the authorized owner using TLS. Add `--locality-id <id> --commit` to the check command after confirming both the ID and area. For the original Mandalapalli workbook, keep the **Pilot area** alias. For sheets labelled Mandalapalli use `--area "Mandalapalli"`. The importer inserts a batch in one transaction. Duplicate source IDs or identical arrival timestamps for the same area trigger a rollback. Check existing records before retrying an interrupted import.
 5. Compare the saved row count and range with the reviewed copy. Keep a separate private backup. A presentation can show redacted excerpts, the original arrival dates and the later import date. Only identify a record as an original app submission if the source establishes that.

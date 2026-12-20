@@ -19,7 +19,7 @@ from . import store, visits
 from .guard import PublicGuard
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.4.0")
+app = FastAPI(title="PAANI", version="2.5.0")
 app.add_middleware(PublicGuard)
 app.include_router(visits.router)
 Source = Literal["resident", "simulated"]

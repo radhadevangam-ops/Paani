@@ -208,6 +208,108 @@ nav {
   padding: 30px 0 24px;
   gap: 12px;
 }
+.top > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.access,
+.share-actions,
+.share-actions a,
+.app-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.access button {
+  padding: 8px 14px;
+  min-height: 44px;
+  font-size: 0.9rem;
+  color: var(--navy);
+  border-radius: 12px;
+  border: 1px solid #c6deee;
+  background: white;
+}
+.access #install {
+  background: var(--glacier);
+  border-color: transparent;
+}
+.access button:hover,
+.access #install:hover {
+  background: #c0e7ff;
+}
+.access svg,
+.share-actions svg {
+  width: 18px;
+  height: 18px;
+}
+.access-dialog {
+  width: 440px;
+}
+.access-dialog p {
+  font-size: 0.95rem;
+}
+.access-dialog h3 + p {
+  margin: 6px 0;
+}
+.qr-panel {
+  text-align: center;
+  border-radius: 16px;
+  padding: 16px 8px 12px;
+  background: var(--paper);
+  border: 1px solid var(--fine);
+}
+#qr-image {
+  width: min(225px, 100%);
+  height: auto;
+  display: block;
+  margin: 0 auto 10px;
+  border-radius: 10px;
+  image-rendering: pixelated;
+}
+#resident-link {
+  overflow-wrap: anywhere;
+  font-size: 0.91rem;
+}
+.share-actions {
+  margin-top: 18px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.share-actions .primary {
+  text-decoration: none;
+  justify-content: center;
+  padding: 10px 14px;
+  min-height: 44px;
+}
+.share-result:not(:empty) {
+  display: block;
+  margin-top: 12px;
+  color: var(--blue);
+}
+.app-preview {
+  border-radius: 16px;
+  background: var(--paper);
+  padding: 14px;
+  gap: 14px;
+  margin: 16px 0;
+}
+.app-preview img {
+  border-radius: 13px;
+}
+.app-preview span {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+#install-now {
+  width: 100%;
+}
+.access-dialog .install-note {
+  border-top: 1px solid var(--fine);
+  padding-top: 14px;
+  margin-bottom: 0;
+  font-size: 0.86rem;
+}
 h1 {
   font-size: clamp(1.8rem, 3.4vw, 2.25rem);
   font-weight: 750;
@@ -316,7 +418,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.4.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.5.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;
@@ -552,6 +654,11 @@ label,
 .demo .hero {
   background-size: 100% auto;
   background-position: right center;
+}
+@media (max-width: 1150px) {
+  .sync #updated {
+    display: none;
+  }
 }
 @media (max-width: 1050px) {
   .demo .hero {
@@ -844,6 +951,18 @@ html:lang(te) .hero {
   }
 }
 @media (max-width: 850px) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .access {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .access button {
+    padding: 8px 12px;
+  }
   #visits {
     flex-basis: 100%;
   }
@@ -927,6 +1046,20 @@ html:lang(te) .hero {
   }
 }
 @media (max-width: 620px) {
+  .access button {
+    font-size: 0.85rem;
+    flex: 1 0 auto;
+    padding: 8px;
+    gap: 6px;
+  }
+  .share-actions,
+  .share-actions .primary {
+    font-size: 0.87rem;
+    gap: 6px;
+  }
+  .share-actions .primary {
+    padding-inline: 10px;
+  }
   .shell {
     width: calc(100% - 32px);
   }
@@ -1112,6 +1245,12 @@ html:lang(te) .hero {
   }
 }
 @media (max-width: 380px) {
+  .access #install svg {
+    display: none;
+  }
+  .share-actions .primary {
+    flex-basis: 100%;
+  }
   .navlinks {
     gap: 9px;
   }

@@ -122,3 +122,14 @@ class ArchiveDatabaseTests(unittest.TestCase):
     def test_locality_id_and_alias_must_agree(self):
         with self.assertRaises(ValueError):
             append(self.db, self.lid, "Other", self.rows)
+
+    def test_legacy_workbook_after_mandalapalli_rename(self):
+        with self.assertRaises(ValueError):
+            append(self.db, self.lid, ALIAS, self.rows)
+        self.db.execute("UPDATE public.localities SET name='Mandalapalli' WHERE id=%s", (self.lid,))
+        with self.assertRaises(ValueError):
+            append(self.db, self.lid, "Other", self.rows)
+        append(self.db, self.lid, ALIAS, self.rows)
+        self.assertEqual(self.db.execute(
+            "SELECT count(*) FROM paani_archive.prototype_one WHERE locality_id=%s", (self.lid,)
+        ).fetchone()[0], 1)

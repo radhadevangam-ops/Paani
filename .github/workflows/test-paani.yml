@@ -44,7 +44,10 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install -r requirements-test.txt
       - name: Check dashboard JavaScript
-        run: node --check frontend/script.js
+        run: |
+          node --check frontend/script.js
+          node --check frontend/access.js
+          node --check frontend/sw.js
       - name: Run forecast, API and isolated PostgreSQL tests
         env:
           PAANI_TEST_DSN: postgresql://paani_ci@127.0.0.1:5432/paani_test
