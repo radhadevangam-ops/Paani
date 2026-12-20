@@ -19,7 +19,7 @@ from . import comparison, store, visits
 from .guard import PublicGuard
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.6.1")
+app = FastAPI(title="PAANI", version="2.6.2")
 app.add_middleware(PublicGuard)
 app.include_router(visits.router)
 app.include_router(comparison.router)

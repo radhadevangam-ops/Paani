@@ -48,6 +48,7 @@ Open [the local replay](http://127.0.0.1:8000/app/?demo=1). No database or API k
 4. Choose **Variable gaps** to see a nonzero provisional interval. Choose **Growing gaps** for a counterexample. Always repeating the latest gap gets 2 hours of mean absolute error versus 4.5 for PAANI across six checks.
 5. Try [alternating mornings](https://paani-yjo1.onrender.com/app/?demo=1&scenario=alternating). Eight daily arrivals alternate between 6 AM and 11 AM. The next estimate is 6 AM IST. The range remains wide because the earlier forecasts missed by hours. [Weekly pattern](https://paani-yjo1.onrender.com/app/?demo=1&scenario=weekly) uses the next weekday instead.
 6. Try [6 AM, midnight, 11 AM](https://paani-yjo1.onrender.com/app/?demo=1&scenario=irregular). The two gaps are 18 and 35 hours. PAANI marks the timing uncertain. [Recent gaps matter](https://paani-yjo1.onrender.com/app/?demo=1&scenario=recent) shows when a weighted average wins. Open **Forecast checks** to see which rule was chosen.
+7. Try [Four reports, one arrival](https://paani-yjo1.onrender.com/app/?demo=1&scenario=overlap). The four simulated starts are 12 minutes apart and each supply lasts three hours. All four reports stay visible. The forecast waits for another distinct arrival.
 
 The **Original example** preset replays 12 and 14 December at 6 AM and 16 December at 8 AM. The 49-hour median gives 18 December at 9 AM. Two gaps do not give a historical check yet.
 

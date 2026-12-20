@@ -23,6 +23,7 @@ const scenarios = {
   irregular: ["6 AM, midnight, 11 AM", "ఉదయం 6, అర్ధరాత్రి, ఉదయం 11", [18, 35]],
   change: ["Schedule change", "సమయ మార్పు", [24, 24, 24, 24, 24, 24, 36, 36, 36]],
   recent: ["Recent gaps matter", "ఇటీవలి విరామాలు", [24, 24, 24, 24, 24, 32, 28]],
+  overlap: ["Four reports, one arrival", "నాలుగు నివేదికలు, ఒకే సరఫరా", [0.2, 0.2, 0.2]],
   empty: ["Start empty", "ఖాళీగా మొదలు", []],
 };
 let telugu = false;
@@ -231,7 +232,7 @@ function seed(key) {
   let ms = Date.parse(key === "original" ? "2026-12-12T06:00:00+05:30" : "2026-12-01T06:00:00+05:30");
   return [0, ...scenarios[key][2]].map((gap, i) => ({
     actual_arrival: new Date((ms += gap * HOUR)).toISOString(),
-    duration_minutes: key === "original" && i < 2 ? 60 : 90,
+    duration_minutes: key === "overlap" ? 180 : key === "original" && i < 2 ? 60 : 90,
   }));
 }
 function fill(gap) {
