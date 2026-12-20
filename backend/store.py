@@ -6,7 +6,7 @@ import psycopg
 from fastapi import HTTPException
 from psycopg.rows import dict_row
 
-from .forecast import GROUP, HALF_MINUTE, empty_summary, forecast, score
+from .forecast import HALF_MINUTE, empty_summary, forecast, score
 
 
 def connect():
@@ -43,7 +43,9 @@ def history(db, lid, source="resident", *, include_excluded=False):
 
 
 def calculate(rows):
-    return forecast(r["actual_arrival"] for r in rows)
+    times = [r["actual_arrival"] for r in rows]
+    durations = {r["actual_arrival"]: r.get("duration_minutes") for r in rows}
+    return forecast(times, durations)
 
 
 def ledger(db, lid):
@@ -154,7 +156,11 @@ def save_report(db, report):
                             WHERE locality_id=%s AND status='pending'""",
         (lid,),
     ).fetchone()
-    if pending and arrival > pending["based_on"] + GROUP:
+    prediction = calculate(history(db, lid))
+    # Use the exact same grouping for the dashboard, ledger and resident comparison.
+    if pending and arrival >= pending["based_on"] and prediction["latest_arrival"] == pending["based_on"]:
+        return row["id"]
+    if pending and arrival > pending["based_on"]:
         # A late entry for an event before issue cannot demonstrate predictive skill.
         status = "matched" if arrival > pending["issued_at"] else "late"
         db.execute(
@@ -162,13 +168,11 @@ def save_report(db, report):
                       WHERE id=%s""",
             (status, row["id"], pending["id"]),
         )
-    elif pending and arrival >= pending["based_on"]:
-        return row["id"]  # Another report in the same group. Leave the forecast alone.
     elif pending:
         db.execute(
             "UPDATE public.paani_forecasts SET status='revised' WHERE id=%s", (pending["id"],)
         )
-    issue(db, lid, calculate(history(db, lid)))
+    issue(db, lid, prediction)
     return row["id"]
 
 

@@ -55,7 +55,7 @@ All examples use synthetic December 2026 times. The browser can keep the scenari
 
 ## How the forecast works
 
-* [Report grouping](backend/forecast.py) anchors a group at the earliest arrival and combines reports within 15 minutes of it. The dashboard still shows the raw reports. This threshold is a provisional design choice. It may merge separate arrivals or split reports of the same event.
+* [Report grouping](backend/forecast.py) compares each start to the first in its group. Starts within 15 minutes count as one arrival. With both durations recorded, starts less than an hour apart also count as one if the overlap covers at least 75% of the longer run. A later report cannot extend the hour. These pilot thresholds can merge separate arrivals or split reports of the same event. The raw reports remain in the history.
 * With two grouped arrivals, one gap gives an initial estimate. With four arrivals there are three gaps, enough to score the first forecast using the first two as history.
 * A weekly schedule requires three consecutive weeks with one arrival per IST date. For each weekday the three times must be within 90 minutes of one another. If the weekday medians span two hours or more, PAANI uses the median time for the next weekday.
 * Otherwise PAANI looks for three repeats of a sequence of two to seven gaps, shortest first. Each position in the sequence must vary by at most 90 minutes, and the medians must span at least two hours. The median for the next position gives the forecast. A new report can break the pattern.
@@ -63,7 +63,7 @@ All examples use synthetic December 2026 times. The browser can keep the scenari
 * Historical checks use only the arrivals and errors available before the event being scored. The bars show the ordinary mean absolute error for each baseline and for PAANI's actual sequence of choices, including its early misses.
 * A provisional range uses the nearest-rank 80th percentile of the last 5 to 12 absolute errors of PAANI's choices. The lower end cannot precede the latest event. A zero radius or fewer than five checks suppresses the range. These thresholds are pilot assumptions. The window has no guaranteed coverage.
 * The dashboard can show **Timing uncertain** for irregular early reports or a sudden large miss. When no pattern qualifies, a wide error range replaces a single time. A zero radius gives only a date. The API retains a numerical estimate for evaluation, including on uncertain rounds. Check the `timing` field before displaying it.
-* Calculations use at most 250 recent raw reports from a single locality and source. The display uses IST. Durations are descriptive. Historical checks replay **arrival order**, so late submissions can change a replay. Use saved predictions for prospective evaluation.
+* Calculations use at most 250 recent raw reports from a single locality and source. The display uses IST. Durations only affect grouping. Historical checks replay **arrival order**, so late submissions can change a replay. Use saved predictions for prospective evaluation.
 
 ## PAANI vs residents
 

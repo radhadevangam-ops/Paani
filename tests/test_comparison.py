@@ -56,9 +56,10 @@ class ComparisonTests(unittest.TestCase):
                 ("Test-" + secrets.token_hex(6),),
             ).fetchone()["id"]
 
-    def report(self, when):
+    def report(self, when, minutes=None):
         r = self.client.post("/reports", json={
             "locality_id": self.lid, "actual_arrival": when.isoformat(),
+            "duration_minutes": minutes,
         })
         self.assertEqual(r.status_code, 201, r.text)
         return r.json()["report_id"]
@@ -144,6 +145,26 @@ class ComparisonTests(unittest.TestCase):
         with store.connect() as db:
             store.moderate(db, self.lid, rid, True)
         self.assert_unscored()
+
+    def test_overlapping_supply_preserves_forecast_and_resident_estimate(self):
+        self.report(self.now - 48 * HOUR)
+        start = self.now - 6 * HOUR
+        self.report(start, minutes=180)
+        fid = self.overview()["comparison"]["open_forecast_id"]
+        saved = self.submit({
+            "forecast_id": fid, "receipt": secrets.token_hex(16),
+            "predicted_at": (self.now + 6 * HOUR).isoformat(),
+        })
+        self.assertEqual(saved.status_code, 201, saved.text)
+        self.report(start + timedelta(minutes=31), minutes=150)
+        view = self.overview()
+        self.assertEqual(view["prediction"]["observations"], 2)
+        self.assertEqual(view["comparison"]["open_forecast_id"], fid)
+        self.assert_unscored()
+        self.report(datetime.now(timezone.utc))
+        result = self.overview()["comparison"]
+        self.assertEqual((result["matched_events"], result["estimates"]), (1, 1))
+        self.assertAlmostEqual(result["resident_mae_hours"], 6, places=2)
 
     def test_late_or_revised_forecasts_do_not_score(self):
         for hours, status in [(0.5, "late"), (24, "revised")]:

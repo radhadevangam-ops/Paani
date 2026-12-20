@@ -5,6 +5,7 @@ from math import ceil
 from statistics import mean, median, pstdev
 
 GROUP = timedelta(minutes=15)
+OVERLAP_LIMIT = timedelta(hours=1)
 HALF_MINUTE = timedelta(seconds=30)
 MIN_CHECKS = 5
 METHODS = ("median", "mean", "last_interval", "recent_weighted")
@@ -58,11 +59,25 @@ def replay_summary(trials, errors):
     return summary
 
 
-def arrival_events(times):
+def same_supply(start, other, durations):
+    """Compare both reports to the first start only. Durations are optional minutes."""
+    delay = other - start
+    if delay <= GROUP:
+        return True
+    first, second = durations.get(start), durations.get(other)
+    if delay >= OVERLAP_LIMIT or not first or not second:
+        return False
+    # Use the longer duration to avoid merging a short, distinct supply into a long one.
+    overlap = min(first * 60 - delay.total_seconds(), second * 60)
+    return overlap >= 0.75 * max(first, second) * 60
+
+
+def arrival_events(times, durations=None):
     """Anchor each group at its first report, so a chain cannot grow without limit."""
+    durations = durations or {}
     events = []
     for time in sorted(times):
-        if not events or time - events[-1] > GROUP:
+        if not events or not same_supply(events[-1], time, durations):
             events.append(time)
     return events
 
@@ -187,9 +202,9 @@ def timing(gaps, errors, period, radius):
     return "range"
 
 
-def forecast(times):
+def forecast(times, durations=None):
     times = list(times)
-    events = arrival_events(times)
+    events = arrival_events(times, durations)
     result = {
         "timing": "waiting",
         "pattern_period": None,

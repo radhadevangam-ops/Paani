@@ -14,13 +14,13 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.6.0" />
+    <link rel="icon" href="drop.svg?v=2.6.1" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.6.0" />
-    <link rel="stylesheet" href="style.css?v=2.6.0" />
-    <script src="comparison.js?v=2.6.0" defer></script>
-    <script src="script.js?v=2.6.0" defer></script>
-    <script src="access.js?v=2.6.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.6.1" />
+    <link rel="stylesheet" href="style.css?v=2.6.1" />
+    <script src="comparison.js?v=2.6.1" defer></script>
+    <script src="script.js?v=2.6.1" defer></script>
+    <script src="access.js?v=2.6.1" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -82,7 +82,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.6.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.6.1" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -429,10 +429,11 @@
           the gap can look longer than it really was.
         </p>
         <p
-          data-te="మొదటి నివేదిక నుంచి 15 నిమిషాల్లో వచ్చిన నివేదికలన్నీ ఒకే సరఫరాగా లెక్కిస్తాం. మొదటి అంచనాకు రెండు వేర్వేరు సరఫరాల సమాచారం కావాలి."
+          data-te="మొదటి సరఫరా ప్రారంభం నుంచి 15 నిమిషాల్లో మొదలైనవి ఒకే సరఫరాగా లెక్కిస్తాం. రెండు వ్యవధులు తెలిస్తే, గంటలోపు మొదలై ఎక్కువ వ్యవధిలో కనీసం 75% సమయం ఉమ్మడిగా ఉన్నవి కూడా కలుపుతాం. మొదటి అంచనాకు రెండు వేర్వేరు సరఫరాల సమాచారం కావాలి."
         >
-          Reports within 15 minutes of the first arrival in a group count as one event. Two events give
-          a first estimate. Leave duration blank if water is still running.
+          Starts within 15 minutes of the first count as one arrival. If both durations are known,
+          we also group starts less than an hour apart when they overlap for at least 75% of the
+          longer supply. Two separate arrivals give a first estimate.
         </p>
         <p
           data-te="ఒకే క్రమం మూడు సార్లు పునరావృతమైతే దాన్ని గుర్తిస్తాం. 21 రోజులు వరుసగా రోజుకోసారి నీరు వస్తే, వారంలో ఒక్కో రోజు సమయాలను కూడా పరిశీలిస్తాం. క్రమం మారితే మళ్లీ ఇతర పద్ధతులను వాడతాం."

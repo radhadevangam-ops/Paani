@@ -52,6 +52,17 @@ class ReplayTests(unittest.TestCase):
         row = dict(base, actual_arrival="2026-12-01T06:00:00")
         self.assertEqual(client.post("/demo/replay", json={"reports": [row]}).status_code, 422)
 
+    def test_four_overlapping_reports_cannot_generate_a_short_cycle(self):
+        rows = [
+            {"actual_arrival": f"2026-12-01T06:{minute:02}:00+05:30", "duration_minutes": duration}
+            for minute, duration in [(0, 180), (10, 180), (22, 165), (34, 150)]
+        ]
+        data = client.post("/demo/replay", json={"reports": rows}).json()
+        self.assertEqual(len(data["reports"]), 4)
+        self.assertEqual(data["prediction"]["reports_used"], 4)
+        self.assertEqual(data["prediction"]["observations"], 1)
+        self.assertIsNone(data["prediction"]["predicted_next_arrival"])
+
     def test_duplicate_instants_in_other_timezone(self):
         row = dict(base, actual_arrival="2026-12-01T00:30:00Z")
         self.assertEqual(

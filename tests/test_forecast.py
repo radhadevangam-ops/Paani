@@ -26,6 +26,21 @@ class ForecastTests(TestCase):
         arrivals = [START + timedelta(minutes=i) for i in (30, 0, 1, 15, 0)]
         self.assertEqual(arrival_events(arrivals), [START, arrivals[0]])
 
+    def test_overlap_is_anchored_and_requires_both_durations(self):
+        arrivals = [START + timedelta(minutes=i) for i in (0, 30, 60)]
+        durations = dict.fromkeys(arrivals, 180)
+        # The second report must never extend the hour starting at the first.
+        self.assertEqual(arrival_events(arrivals[::-1], durations), [START, arrivals[2]])
+        self.assertEqual(arrival_events(arrivals[:2], {START: 180}), arrivals[:2])
+        self.assertEqual(arrival_events(arrivals[:2], {arrivals[1]: 180}), arrivals[:2])
+
+    def test_short_or_lightly_overlapping_reports_stay_distinct(self):
+        later = START + timedelta(minutes=30)
+        for first, second in [(180, 30), (30, 180), (90, 90), (30, 30)]:
+            self.assertEqual(arrival_events([START, later], {START: first, later: second}),
+                             [START, later])
+        self.assertEqual(arrival_events([START, later], {START: 120, later: 120}), [START])
+
     def test_long_gap_changes_methods(self):
         options = candidates([24, 24, 48])
         self.assertAlmostEqual(options.pop("recent_weighted"), 35.580217129)

@@ -416,8 +416,8 @@ function drawHistory(reports) {
   set(
     "history-note",
     t(
-      "Showing up to 250 reports. Reports within 15 minutes of the first in each group count as one arrival.",
-      "తాజా 250 నివేదికల వరకు ఇక్కడ కనిపిస్తాయి. మొదటి నివేదిక నుంచి 15 నిమిషాల్లో వచ్చినవి ఒకే సరఫరాగా లెక్కిస్తాం.",
+      "Showing up to 250 reports. Nearby starts and heavily overlapping supplies can count as one arrival. See How it works.",
+      "తాజా 250 నివేదికల వరకు ఇక్కడ కనిపిస్తాయి. దగ్గర సమయాల్లో మొదలైనవి, దాదాపు ఒకే సమయంలో కొనసాగినవి ఒకే సరఫరాగా లెక్కించవచ్చు.",
     ),
   );
 }
