@@ -27,6 +27,12 @@ class ReplayTests(unittest.TestCase):
         self.assertIn("Water supply tracker", client.get("/app/").text)
         self.assertEqual(client.get("/app/script.js").status_code, 200)
 
+    def test_dashboard_omits_the_visit_counter(self):
+        html = client.get("/app/").text
+        for label in ('id="visits"', 'id="visit-total"', 'id="visit-since"',
+                      "Total page views", "పేజీని చూసిన మొత్తం సార్లు"):
+            self.assertNotIn(label, html)
+
     def test_dashboard_assets_refresh_after_release(self):
         html = client.get("/app/").text
         for file in ("script.js", "style.css"):

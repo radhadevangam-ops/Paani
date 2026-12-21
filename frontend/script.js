@@ -129,7 +129,6 @@ const errorText = (item) =>
       : hours(item.error_hours) + " " + direction(item.direction);
 function setLabels() {
   document.documentElement.lang = t("en", "te");
-  drawVisits();
   document.querySelectorAll("[data-te]").forEach((el) => {
     el.dataset.en ??= el.textContent;
     el.textContent = t(el.dataset.en, el.dataset.te);
@@ -654,52 +653,28 @@ function drawReceipts() {
     $("receipts").append(div);
   }
 }
-let visitSummary;
-// This guard belongs to one navigation. It is never shared with another tab or reload.
-let pageView = { opened: false, pending: false };
-function drawVisits() {
-  if (!visitSummary || demo) return;
-  const since = date(visitSummary.started_at, true);
-  set("visit-total", visitSummary.total_visits.toLocaleString("en-IN"));
-  set("visit-since", t("since " + since, since + " నుంచి"));
-  $("visits").hidden = false;
-}
-async function openVisit() {
-  const { token, ...summary } = await api("/visits?open=1");
-  if (!token) return summary;
-  return api("/visits", { token }).catch(() => summary);
-}
-async function updateVisits() {
-  const view = pageView;
-  if (demo || !state || document.hidden || view.pending) return;
-  view.pending = true;
+// Record at most one opening per navigation. Never fetch totals on dashboard refresh.
+let viewRecorded = false;
+async function recordPageView() {
+  if (demo || !state || document.hidden || viewRecorded) return;
+  viewRecorded = true;
+  if (
+    new URLSearchParams(location.search).get("preview") === "1" ||
+    navigator.doNotTrack === "1" ||
+    navigator.globalPrivacyControl
+  ) return;
   try {
-    const count =
-      !view.opened &&
-      new URLSearchParams(location.search).get("preview") !== "1" &&
-      navigator.doNotTrack !== "1" &&
-      !navigator.globalPrivacyControl;
-    // Polls and report actions only read the total, even after a failed confirmation.
-    view.opened = true;
-    const summary = await (count ? openVisit() : api("/visits"));
-    if (view !== pageView) return;
-    visitSummary = summary;
-    drawVisits();
+    const { token } = await api("/visits?open=1");
+    if (token) await api("/visits", { token });
   } catch {
-    // A counter outage must never interrupt water reports or imply a zero total.
-    if (view === pageView) {
-      visitSummary = null;
-      $("visits").hidden = true;
-    }
-  } finally {
-    view.pending = false;
+    // A counter outage must never interrupt water reports.
   }
 }
 async function refreshData() {
   const data = await api("/localities/" + select.value + "/overview");
   lastRead = Date.now();
   render(data);
-  void updateVisits();
+  void recordPageView();
 }
 async function replay(reports) {
   const data = await api("/demo/replay", { reports });
@@ -972,13 +947,13 @@ function tick() {
 }
 document.addEventListener("visibilitychange", tick);
 document.addEventListener("visibilitychange", () => {
-  if (!pageView.opened && !document.hidden) void updateVisits();
+  void recordPageView();
 });
 window.addEventListener("pageshow", (event) => {
   // Back/forward cache restores a previous document without re-running init().
   if (!event.persisted) return;
-  pageView = { opened: false, pending: false };
-  void updateVisits();
+  viewRecorded = false;
+  void recordPageView();
 });
 setInterval(tick, 15000);
 comparison.bind();
