@@ -13,6 +13,15 @@ base = {"actual_arrival": "2026-12-01T06:00:00+05:30", "duration_minutes": 90}
 
 
 class ReplayTests(unittest.TestCase):
+    def test_simulation_link_is_inside_the_guide_only(self):
+        html = client.get("/app/").text
+        header = html.split("</header>")[0]
+        guide = html.split('<dialog id="about"', 1)[1].split("</dialog>", 1)[0]
+        self.assertNotIn('href="?demo=1"', header)
+        self.assertEqual(html.count('href="?demo=1"'), 1)
+        self.assertIn('href="?demo=1"', guide)
+        self.assertIn('id="resident-view"', header)
+
     def test_both_entrypoints_and_ui(self):
         self.assertIs(backend_app, app)
         self.assertIn("Water supply tracker", client.get("/app/").text)

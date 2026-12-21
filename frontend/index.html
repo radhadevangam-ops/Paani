@@ -14,13 +14,13 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.7.0" />
+    <link rel="icon" href="drop.svg?v=2.8.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.7.0" />
-    <link rel="stylesheet" href="style.css?v=2.7.0" />
-    <script src="comparison.js?v=2.7.0" defer></script>
-    <script src="script.js?v=2.7.0" defer></script>
-    <script src="access.js?v=2.7.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.8.0" />
+    <link rel="stylesheet" href="style.css?v=2.8.0" />
+    <script src="comparison.js?v=2.8.0" defer></script>
+    <script src="script.js?v=2.8.0" defer></script>
+    <script src="access.js?v=2.8.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -82,7 +82,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.7.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.8.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -90,9 +90,9 @@
           <button id="lang">
             <svg><use href="#globe" /></svg><span id="language" lang="te">తెలుగు</span>
           </button>
-          <a id="switch" class="pill" href="?demo=1"
-            ><svg><use href="#flask" /></svg
-            ><span id="switch-label" data-te="నమూనా చూడండి">Try simulation</span></a
+          <a id="resident-view" class="pill" href="./" hidden
+            ><svg><use href="#drop" /></svg
+            ><span data-te="నివాసుల కోసం">Resident view</span></a
           >
         </div>
       </nav>
@@ -435,6 +435,14 @@
           PAANI estimates the next reported water arrival in your area. If nobody reports an arrival,
           the gap can look longer than it really was.
         </p>
+        <div id="practice">
+          <a class="pill" href="?demo=1">
+            <svg><use href="#flask" /></svg><span data-te="నమూనా చూడండి">Try simulation</span>
+          </a>
+          <p data-te="నమూనా వివరాలతో ప్రయత్నించండి. ఇవి మీ ప్రాంత నివేదికల్లో చేరవు.">
+            Practise with test data. Simulation entries stay out of your area’s history.
+          </p>
+        </div>
         <p
           data-te="మొదటి సరఫరా ప్రారంభం నుంచి 15 నిమిషాల్లో మొదలైనవి ఒకే సరఫరాగా లెక్కిస్తాం. రెండు వ్యవధులు తెలిస్తే, గంటలోపు మొదలై ఎక్కువ వ్యవధిలో కనీసం 75% సమయం ఉమ్మడిగా ఉన్నవి కూడా కలుపుతాం. మొదటి అంచనాకు రెండు వేర్వేరు సరఫరాల సమాచారం కావాలి."
         >
@@ -453,6 +461,11 @@
         >
           Without a pattern, PAANI starts with the median gap. After five checks it compares the median,
           mean, last gap and an average that favours recent arrivals. Recent mistakes count more when choosing a rule.
+        </p>
+        <p data-te="క్రమం తప్పినప్పుడు, గతంలో ఇలాంటి సమయంలో నీరు వచ్చాక మళ్లీ ఎప్పుడు వచ్చిందో చూస్తాం. కనీసం ఐదు పోలికల్లో సగటు పొరపాటు తక్కువగా ఉంటేనే ఈ పద్ధతిని వాడతాం.">
+          When a pattern breaks, PAANI also checks what usually followed arrivals at a similar
+          time of day. It uses this rule only if it made smaller errors on average across at least
+          five past comparisons, giving more weight to recent results.
         </p>
         <p data-te="సమయాల్లో ఎక్కువ తేడా ఉన్నప్పుడు ఒకే సమయాన్ని చూపించం. కనీసం ఐదు పరీక్షల తర్వాత, చివరి 12 పరీక్షల వరకు ఉన్న తేడాలతో సమయ పరిధిని నిర్ణయిస్తాం. ఆ పరిధి హామీ కాదు.">
           When timings vary too much, the dashboard can withhold the exact time. A range uses the

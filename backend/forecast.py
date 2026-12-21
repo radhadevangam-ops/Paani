@@ -1,6 +1,7 @@
 """Forecast the next *reported* arrival. All intervals and errors are in hours."""
 
 from datetime import timedelta, timezone
+from itertools import pairwise
 from math import ceil
 from statistics import mean, median, pstdev
 
@@ -14,6 +15,10 @@ RANGE_HISTORY = 12
 GAP_DECAY = 0.65
 ERROR_DECAY = 0.85
 JITTER_HOURS = 1.5
+MATCH_LOOKBACK = 42  # completed transitions, not calendar days
+MAX_MATCHES = 7
+MIN_MATCHES = 3
+CHECK_LOOKBACK = 21
 
 
 def score(delta):
@@ -134,6 +139,33 @@ def cycle_gap(history):
     return None, None
 
 
+def similar_start_gap(events):
+    """Estimate what follows this time of day, even after a broken cycle."""
+    recent = events[-(MATCH_LOOKBACK + 1):]
+    latest = events[-1]
+    aligned = []
+    seen_days = set()
+    for following, previous in pairwise(reversed(recent)):
+        # IST has a fixed offset. Compare clocks across midnight, aligning the
+        # *following* arrival by whole days so a late start won't shift it too.
+        hours_ago = (latest - previous).total_seconds() / 3600
+        days = round(hours_ago / 24)
+        if not days or days in seen_days or abs(hours_ago - days * 24) > JITTER_HOURS:
+            continue
+        seen_days.add(days)
+        aligned.append((following - latest).total_seconds() / 3600 + days * 24)
+        if len(aligned) == MAX_MATCHES:
+            break
+    if len(aligned) < MIN_MATCHES:
+        return None
+    gap = median(aligned)
+    # Require agreement around the median and a separate future event.
+    support = sum(abs(value - gap) <= JITTER_HOURS for value in aligned)
+    if support * 2 < len(aligned) or gap <= GROUP.total_seconds() / 3600:
+        return None
+    return gap
+
+
 def select(history, events, errors):
     options = candidates(history)
     weekly = weekday_gap(events)
@@ -150,12 +182,28 @@ def select(history, events, errors):
 
 
 def evaluate_intervals(intervals, events):
-    """At each step run the same selection logic as a live forecast, then score."""
+    """Replay each past choice, then use the same logic for the next forecast."""
     errors = {key: [] for key in (*METHODS, "policy")}
     trials = []
-    for i in range(2, len(intervals)):
-        method, prediction, period, estimates = select(intervals[:i], events[:i + 1], errors)
-        actual = intervals[i]  # No input to select() includes this outcome.
+    gains = []
+    for i in range(min(2, len(intervals)), len(intervals) + 1):
+        known = events[:i + 1]
+        method, baseline, period, estimates = select(intervals[:i], known, errors)
+        prediction = baseline
+        # Keep strict weekly and cyclic schedules first. Compare alternatives
+        # on the same past rounds, including rounds where we didn't pick them.
+        similar = None if period else similar_start_gap(known)
+        if similar is not None:
+            paired = [g for g in gains[-CHECK_LOOKBACK:] if g is not None]
+            if len(paired) >= MIN_CHECKS and weighted(paired, ERROR_DECAY) > 1e-9:
+                method, prediction = "similar_start", similar
+        if i == len(intervals):
+            if similar is not None:
+                estimates["similar_start"] = similar
+            return errors, trials, (method, prediction, period, estimates)
+
+        actual = intervals[i]  # The outcome enters only after both forecasts.
+        gains.append(None if similar is None else abs(actual - baseline) - abs(actual - similar))
         for key, value in estimates.items():
             errors[key].append(abs(actual - value))
         errors["policy"].append(abs(actual - prediction))
@@ -225,8 +273,7 @@ def forecast(times, durations=None):
         return {**result, "window_note": "Two separate arrivals are needed."}
 
     gaps = [(b - a).total_seconds() / 3600 for a, b in zip(events, events[1:])]
-    errors, trials = evaluate_intervals(gaps, events)
-    method, hours, period, options = select(gaps, events, errors)
+    errors, trials, (method, hours, period, options) = evaluate_intervals(gaps, events)
     policy_errors = errors["policy"]
     summary = replay_summary(trials, policy_errors)
     radius, note = error_radius(policy_errors)

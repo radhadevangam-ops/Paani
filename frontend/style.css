@@ -939,6 +939,29 @@ dialog p {
 dialog h3 {
   margin-top: 22px;
 }
+#practice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 14px;
+  border-block: 1px solid var(--fine);
+}
+#practice .pill {
+  flex: none;
+  width: fit-content;
+  min-height: 44px;
+}
+#practice p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+@media (max-width: 500px) {
+  #practice {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}
 #confirm-value {
   display: block;
   white-space: pre-line;
@@ -1126,7 +1149,7 @@ html:lang(te) .hero {
   .navlinks {
     gap: 18px;
   }
-  .navlinks #guide span {
+  .demo .navlinks #guide span {
     display: none;
   }
   #guide svg {
@@ -1344,6 +1367,9 @@ html:lang(te) .hero {
   }
 }
 @media (max-width: 380px) {
+  .navlinks #guide span {
+    display: none;
+  }
   .access #install svg {
     display: none;
   }

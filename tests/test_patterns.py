@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
-from backend.forecast import forecast
+from backend.forecast import forecast, similar_start_gap
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MONDAY = datetime(2026, 11, 2, tzinfo=IST)
@@ -31,6 +31,44 @@ def weekly():
 
 
 class PatternTests(TestCase):
+    def test_interrupted_schedule_learns_what_follows_each_morning(self):
+        # Two same-time repeats interrupt the 6 / 11 alternation.
+        reports = daily([6, 11, 6, 11, 6, 6, 11, 6, 11, 6, 11, 11, 6, 11])
+        result = forecast(reports)
+        self.assertEqual(result["forecast_method"], "similar_start")
+        self.assertIsNone(result["pattern_period"])
+        self.assertEqual(result["next_gap_hours"], 19)
+        self.assertEqual(result["predicted_next_arrival"], MONDAY + timedelta(days=14, hours=6))
+        self.assertEqual(result["candidate_hours"]["similar_start"], 19)
+        # Changing the unseen next arrival can change only its score.
+        for hour in (6, 17):
+            trial = forecast(reports + [MONDAY + timedelta(days=14, hours=hour)])["trials"][-1]
+            self.assertEqual(trial["method"], result["forecast_method"])
+            self.assertEqual(trial["predicted_hours"], result["next_gap_hours"])
+            self.assertEqual(trial["error_hours"], hour - 6)
+
+    def test_matches_wrap_midnight_and_preserve_next_clock_time(self):
+        # 23:40 and 00:20 are 40 minutes apart. Following starts are at 06:00.
+        local = [MONDAY + timedelta(days=d, minutes=m)
+                 for d in (1, 2, 3) for m in (-20, 360)]
+        local.append(MONDAY + timedelta(days=4, minutes=20))
+        utc = [t.astimezone(timezone.utc) for t in local]
+        self.assertAlmostEqual(similar_start_gap(utc), 5 + 40/60)
+        self.assertIsNone(similar_start_gap(utc[2:]))
+
+    def test_matching_starts_need_distinct_days_and_consistent_successors(self):
+        burst = [MONDAY + timedelta(minutes=m) for m in (0, 20, 40, 60)]
+        self.assertIsNone(similar_start_gap(burst + [MONDAY + timedelta(days=1)]))
+        # A midpoint between two split groups would be an unsupported clock time.
+        self.assertIsNone(similar_start_gap(daily([6, 10, 6, 18, 6, 10, 6, 18, 6])))
+
+    def test_candidate_needs_prior_wins_and_ties_keep_the_baseline(self):
+        reports = daily([6, 11, 6, 11, 6, 6, 11, 6])
+        result = forecast(reports)
+        self.assertIn("similar_start", result["candidate_hours"])
+        self.assertNotEqual(result["forecast_method"], "similar_start")
+        self.assertEqual(forecast(daily([6] * 25))["forecast_method"], "median")
+
     def test_alternating_mornings_after_eight_days(self):
         reports = daily([6, 11] * 4)
         result = forecast(reports)
@@ -127,6 +165,7 @@ class PatternTests(TestCase):
     def test_replay_matches_forecasts_made_before_each_arrival(self):
         for name, reports in (
             ("alternating", from_gaps([29, 19] * 5 + [65, 24])),
+            ("interrupted", daily([6, 11, 6, 11, 6, 6, 11, 6, 11, 6, 11, 11, 6, 11, 6])),
             ("weekly", weekly()),
         ):
             trials = forecast(reports)["trials"]

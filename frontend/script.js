@@ -19,6 +19,11 @@ const scenarios = {
   mixed: ["Variable gaps", "మారే విరామాలు", [24, 26, 20, 28, 21, 27, 22, 24]],
   trend: ["Growing gaps", "పెరిగే విరామాలు", [20, 22, 24, 26, 28, 30, 32, 34]],
   alternating: ["Alternating 6 AM and 11 AM", "ఉదయం 6, 11 మారుతూ", [29, 19, 29, 19, 29, 19, 29]],
+  interrupted: [
+    "Interrupted morning pattern",
+    "మధ్యలో మారిన ఉదయపు క్రమం",
+    [29, 19, 29, 19, 24, 29, 19, 29, 19, 29, 24, 19, 29],
+  ],
   weekly: ["Weekly pattern", "వారపు క్రమం", Array(3).fill([29, 19, 24, 27, 21, 30, 18]).flat()],
   irregular: ["6 AM, midnight, 11 AM", "ఉదయం 6, అర్ధరాత్రి, ఉదయం 11", [18, 35]],
   change: ["Schedule change", "సమయ మార్పు", [24, 24, 24, 24, 24, 24, 36, 36, 36]],
@@ -103,6 +108,7 @@ const rule = (key) =>
     recent_weighted: t("Recent average", "తాజా సగటు"),
     cycle: t("Repeating gaps", "పునరావృతం"),
     weekday: t("Weekday", "వారంలో రోజు"),
+    similar_start: t("Similar start times", "ఇలాంటి ప్రారంభ సమయాలు"),
     policy: "PAANI",
   })[key];
 const area = (p) =>
@@ -143,13 +149,9 @@ function setLabels() {
     "PAANI · " + (demo ? t("Simulation", "నమూనా") : t("Water supply tracker", "నీటి సరఫరా వివరాలు"));
   if (!config) {
     set("mode", t("Connecting…", "కనెక్ట్ అవుతోంది…"));
-    if (demo) {
-      $("switch").href = "./";
-      set("switch-label", t("Resident view", "నివాసుల కోసం"));
-    }
+    $("practice").hidden = demo;
     return;
   }
-  set("switch-label", demo ? t("Resident view", "నివాసుల కోసం") : t("Try simulation", "నమూనా చూడండి"));
   set(
     "mode",
     demo ? t("Simulation · Test data", "నమూనా · పరీక్ష డేటా") : t("Resident reports", "నివాసుల నివేదికలు"),
@@ -742,11 +744,8 @@ async function init() {
     config = await api("/health");
     demo = requestedDemo || !config.resident_configured;
     document.body.classList.toggle("demo", demo);
-    $("switch").hidden = !config.resident_configured;
-    $("switch").href = demo ? "./" : "?demo=1";
-    $("switch")
-      .querySelector("use")
-      .setAttribute("href", demo ? "#drop" : "#flask");
+    $("practice").hidden = demo;
+    $("resident-view").hidden = !demo || !config.resident_configured;
     $("place-icon")
       .querySelector("use")
       .setAttribute("href", demo ? "#flask" : "#pin");
