@@ -214,6 +214,8 @@ def forecast(times, durations=None):
         "predicted_next_arrival": None,
         "prediction_window_start": None,
         "prediction_window_end": None,
+        "recent_gap_example": None,
+        "checks_for_range": MIN_CHECKS,
         "backtest_count": 0,
         "backtest_summary": empty_summary(),
         "trials": [],
@@ -232,6 +234,15 @@ def forecast(times, durations=None):
     if display == "uncertain":
         radius = None
         note = "Recent arrivals are too variable for a useful time estimate."
+        # This is a description of past gaps, separate from the scored estimate.
+        # It must never be used as an error-based window or stored in the ledger.
+        recent = gaps[-6:]
+        if len(recent) >= 3 and min(recent) < max(recent):
+            result["recent_gap_example"] = {
+                "gap_count": len(recent),
+                "start": events[-1] + timedelta(hours=min(recent)),
+                "end": events[-1] + timedelta(hours=max(recent)),
+            }
     estimate = events[-1] + timedelta(hours=hours)
     if radius is not None:
         result["prediction_window_start"] = max(events[-1], estimate - timedelta(hours=radius))

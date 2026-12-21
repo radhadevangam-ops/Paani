@@ -19,7 +19,7 @@ from . import comparison, store, visits
 from .guard import PublicGuard
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.6.2")
+app = FastAPI(title="PAANI", version="2.7.0")
 app.add_middleware(PublicGuard)
 app.include_router(visits.router)
 app.include_router(comparison.router)
@@ -183,6 +183,13 @@ def add_report(report: SupplyReport):
         raise HTTPException(422, "Please report an arrival that has already happened.")
     if report.actual_arrival < now - timedelta(days=7):
         raise HTTPException(422, "Please report an arrival from the last seven days.")
+    if (
+        report.duration_minutes is not None
+        and report.actual_arrival + timedelta(minutes=report.duration_minutes) > now
+    ):
+        raise HTTPException(
+            422, "Duration exceeds the time since arrival. Leave it blank if water is still running."
+        )
     token = secrets.token_urlsafe(32)
     with store.connect() as db:
         report_id = store.save_report(db, report)

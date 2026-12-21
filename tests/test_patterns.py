@@ -95,6 +95,25 @@ class PatternTests(TestCase):
         self.assertLessEqual(candidates["recent_weighted"], 48)
         self.assertGreater(new["backtest_mae_hours"]["recent_weighted"], 0)
 
+    def test_gap_example_is_separate_from_prediction_and_preserves_minutes(self):
+        times = from_gaps([6 + 3/60, 43, 5 + 47/60, 17])
+        result = forecast(times)
+        self.assertEqual(result["timing"], "uncertain")
+        self.assertEqual(result["recent_gap_example"], {
+            "gap_count": 4,
+            "start": times[-1] + timedelta(hours=5, minutes=47),
+            "end": times[-1] + timedelta(hours=43),
+        })
+        self.assertEqual(result["backtest_count"], 2)
+        self.assertEqual(result["checks_for_range"], 5)
+        self.assertIsNone(result["prediction_window_start"])
+        self.assertIsNone(result["prediction_window_end"])
+        self.assertEqual(result["predicted_next_arrival"], times[-1] + timedelta(hours=11, minutes=31, seconds=30))
+
+    def test_no_example_when_sparse_regular_or_patterned(self):
+        for gaps in ([], [18, 35], [24] * 7, [29, 19] * 4):
+            self.assertIsNone(forecast(from_gaps(gaps))["recent_gap_example"])
+
     def test_recent_average_can_win_and_be_replayed(self):
         reports = from_gaps([24] * 5 + [32, 28])
         result = forecast(reports)

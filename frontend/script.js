@@ -23,6 +23,7 @@ const scenarios = {
   irregular: ["6 AM, midnight, 11 AM", "ఉదయం 6, అర్ధరాత్రి, ఉదయం 11", [18, 35]],
   change: ["Schedule change", "సమయ మార్పు", [24, 24, 24, 24, 24, 24, 36, 36, 36]],
   recent: ["Recent gaps matter", "ఇటీవలి విరామాలు", [24, 24, 24, 24, 24, 32, 28]],
+  uneven: ["Uneven gaps across days", "మారే సరఫరా సమయాలు", [6, 43, 5.75, 17]],
   overlap: ["Four reports, one arrival", "నాలుగు నివేదికలు, ఒకే సరఫరా", [0.2, 0.2, 0.2]],
   empty: ["Start empty", "ఖాళీగా మొదలు", []],
 };
@@ -85,6 +86,15 @@ const localInput = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 16)
 const hours = (x) =>
   x == null ? "—" : x > 0 && x < 0.01 ? t("< 1 min", "< 1 నిమి") : Number(x.toFixed(2)) + t(" h", " గం.");
 const minutes = (n) => (n == null ? "—" : n + t(" min", " నిమి."));
+function gapText(x) {
+  if (x == null) return "—";
+  const total = Math.round(x * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (!m) return hours(h);
+  if (!h) return minutes(m);
+  return t(h + "h " + m + "m", h + " గం. " + m + " నిమి.");
+}
 const rule = (key) =>
   ({
     median: t("Median", "మధ్యగతం"),
@@ -273,21 +283,65 @@ function lock(on) {
   $("dashboard").setAttribute("aria-busy", String(on));
 }
 
+function drawSpan(p, visible) {
+  const box = $("time-span");
+  const example = p.timing === "uncertain" && p.recent_gap_example;
+  const start = example ? example.start : p.prediction_window_start;
+  const end = example ? example.end : p.prediction_window_end;
+  box.hidden = !visible || !start || !end;
+  if (box.hidden) return;
+  set(
+    "span-label",
+    example
+      ? t("If recent gaps repeat · IST", "ఇటీవలి విరామాలు మళ్లీ వస్తే · IST")
+      : t("Estimated arrival window · IST", "నీరు వచ్చే అంచనా పరిధి · IST"),
+  );
+  const compact = window.matchMedia("(max-width: 620px)").matches;
+  for (const [id, value] of [
+    ["span-start", start],
+    ["span-end", end],
+  ]) {
+    $(id).dateTime = value;
+    set(id, compact ? date(value) + "\n" + clock(value) : stamp(value));
+  }
+  set(
+    "span-note",
+    example
+      ? t(
+          "Example using the shortest and longest of the last " +
+            example.gap_count +
+            " gaps. Water could arrive earlier or later.",
+          "చివరి " +
+            example.gap_count +
+            " విరామాల్లో అతి తక్కువ, అతి ఎక్కువ సమయాలతో లెక్కించిన ఉదాహరణ. నీరు ముందుగా లేదా తర్వాత కూడా రావచ్చు.",
+        )
+      : t(
+          "Based on past forecast errors. Water could arrive outside this window.",
+          "గత అంచనాల తేడాల ఆధారంగా చూపే పరిధి. నీరు ముందుగా లేదా తర్వాత కూడా రావచ్చు.",
+        ),
+  );
+}
 function drawEstimate(p) {
   const when = p.predicted_next_arrival;
   const range = p.prediction_window_start;
-  const expired = !demo && when && Date.parse(p.prediction_window_end || when) <= Date.now();
+  const until = p.recent_gap_example?.end || p.prediction_window_end || when;
+  const expired = !demo && when && Date.parse(until) <= Date.now();
   const hidden = comparison.concealed();
   const uncertain = p.timing === "uncertain" || p.timing === "broad";
   const timed = Boolean(when && !hidden && !expired && !uncertain && p.timing !== "date_only");
   $("round-actions").hidden = !hidden;
-  const span = hours(p.recent_gap_min) + " – " + hours(p.recent_gap_max);
+  drawSpan(p, !hidden && !expired);
+  const span = gapText(p.recent_gap_min) + " – " + gapText(p.recent_gap_max);
   const showRecent = uncertain || p.timing === "date_only";
+  set(
+    "show-estimate",
+    showRecent ? t("Show details", "వివరాలు చూడండి") : t("Show PAANI’s estimate", "PAANI అంచనా చూడండి"),
+  );
   set(
     "gap-label",
     !hidden && showRecent ? t("Recent gaps", "తాజా విరామాలు") : t("Estimated gap", "అంచనా వ్యవధి"),
   );
-  set("gap", hidden ? "—" : showRecent ? span : hours(p.next_gap_hours));
+  set("gap", hidden ? "—" : showRecent ? span : gapText(p.next_gap_hours));
   set("latest", p.latest_arrival ? stamp(p.latest_arrival) : t("No reports", "వివరాలు లేవు"));
   set("events", String(p.observations));
   $("prediction").classList.toggle("has-time", timed);
@@ -332,7 +386,12 @@ function drawEstimate(p) {
           ),
     );
   } else if (expired) {
-    set("prediction", t("Estimate passed", "అంచనా సమయం దాటింది"));
+    set(
+      "prediction",
+      p.recent_gap_example
+        ? t("No new report yet", "ఇంకా కొత్త నివేదిక లేదు")
+        : t("Estimate passed", "అంచనా సమయం దాటింది"),
+    );
     set(
       "range",
       t(
@@ -342,12 +401,23 @@ function drawEstimate(p) {
     );
   } else if (p.timing === "uncertain") {
     set("prediction", t("Timing uncertain", "సమయం అనిశ్చితం"));
+    const needed = p.checks_for_range - p.backtest_count;
     set(
       "range",
-      t(
-        "Recent gaps vary too much to suggest a time. Check after the next report.",
-        "తాజా విరామాల్లో తేడా ఎక్కువగా ఉంది. తదుపరి నివేదిక తర్వాత చూడండి.",
-      ),
+      needed > 0
+        ? t(
+            "Recent gaps vary. We need " +
+              needed +
+              (needed === 1 ? " more distinct arrival" : " more distinct arrivals") +
+              " to check for a forecast window.",
+            "విరామాలు మారుతున్నాయి. అంచనా పరిధిని లెక్కించడానికి మరో " +
+              needed +
+              " వేర్వేరు సరఫరాల వివరాలు కావాలి.",
+          )
+        : t(
+            "Recent arrivals have been too irregular for a reliable forecast.",
+            "ఇటీవలి సరఫరా సమయాల్లో తేడా ఎక్కువగా ఉంది. నమ్మదగిన అంచనా ఇవ్వలేం.",
+          ),
     );
   } else if (p.timing === "date_only") {
     set("prediction", t("Around ", "సుమారు ") + date(when, true));
@@ -367,19 +437,18 @@ function drawEstimate(p) {
             "A pattern repeats every " + p.pattern_period + " arrivals",
             "ప్రతి " + p.pattern_period + " సరఫరాలకు ఒకే క్రమం",
           );
-    set("day", uncertain ? t("Timing uncertain · IST", "సమయం అనిశ్చితం · IST") : date(when, true) + " · IST");
+    set("day", uncertain ? "" : date(when, true) + " · IST");
     if (range) {
-      const end = p.prediction_window_end;
-      const includeDates = uncertain || date(range, true) !== date(end, true);
-      const startText = includeDates ? stamp(range) : clock(range);
-      const endText = includeDates ? stamp(end) : clock(end);
       set(
         "range",
-        (p.pattern_period ? pattern + ". " : "") +
-          t("Estimated window ", "అంచనా పరిధి ") +
-          startText +
-          " – " +
-          endText,
+        p.pattern_period
+          ? pattern + "."
+          : uncertain
+            ? t(
+                "Past errors were large. Check the window below.",
+                "గత అంచనాల్లో తేడా ఎక్కువగా ఉంది. కింద సమయ పరిధి చూడండి.",
+              )
+            : t("See the estimated window below.", "అంచనా సమయ పరిధి కింద చూడండి."),
       );
     } else if (p.pattern_period) {
       set("range", pattern + t(". The next arrival can still vary.", ". వచ్చే సమయం మారవచ్చు."));
@@ -818,6 +887,17 @@ form.onsubmit = (event) => {
     duration_minutes: $("duration").value ? Number($("duration").value) : null,
   };
   if (demo) return submit(entry);
+  if (entry.duration_minutes && ms + entry.duration_minutes * 60000 > Date.now()) {
+    message(
+      t(
+        "That duration ends in the future. If water is still running, leave duration blank.",
+        "ఈ వ్యవధి ప్రకారం సరఫరా ఇంకా ముగియలేదు. నీరు ఇంకా వస్తుంటే వ్యవధిని ఖాళీగా ఉంచండి.",
+      ),
+      true,
+    );
+    $("duration").focus();
+    return;
+  }
   pending = { ...entry, locality_id: Number(select.value), source: "resident" };
   set(
     "confirm-value",
@@ -826,6 +906,11 @@ form.onsubmit = (event) => {
       date(ms, true) +
       " · " +
       clock(ms) +
+      ([0, 12].includes(new Date(ms + 330 * 60000).getUTCHours())
+        ? new Date(ms + 330 * 60000).getUTCHours() === 0
+          ? t(" (midnight hour)", " (అర్ధరాత్రి)")
+          : t(" (noon hour)", " (మధ్యాహ్నం)")
+        : "") +
       " IST" +
       (entry.duration_minutes ? " · " + minutes(entry.duration_minutes) : ""),
   );

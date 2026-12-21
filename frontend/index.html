@@ -14,13 +14,13 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.6.2" />
+    <link rel="icon" href="drop.svg?v=2.7.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.6.2" />
-    <link rel="stylesheet" href="style.css?v=2.6.2" />
-    <script src="comparison.js?v=2.6.2" defer></script>
-    <script src="script.js?v=2.6.2" defer></script>
-    <script src="access.js?v=2.6.2" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.7.0" />
+    <link rel="stylesheet" href="style.css?v=2.7.0" />
+    <script src="comparison.js?v=2.7.0" defer></script>
+    <script src="script.js?v=2.7.0" defer></script>
+    <script src="access.js?v=2.7.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -82,7 +82,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.6.2" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.7.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -156,6 +156,13 @@
                 <button type="button" id="enter-estimate" data-te="ముందు నా అంచనా చెబుతాను">Estimate first</button>
               </div>
               <div class="progress" id="progress"><i></i><i></i><span id="stage"></span></div>
+            </div>
+            <div id="time-span" hidden>
+              <div class="span-title"><svg aria-hidden="true"><use href="#clock" /></svg><strong id="span-label"></strong></div>
+              <div class="span-times">
+                <time id="span-start"></time><span aria-hidden="true">→</span><time id="span-end"></time>
+              </div>
+              <p id="span-note"></p>
             </div>
             <div class="facts">
               <div>
@@ -450,6 +457,11 @@
         <p data-te="సమయాల్లో ఎక్కువ తేడా ఉన్నప్పుడు ఒకే సమయాన్ని చూపించం. కనీసం ఐదు పరీక్షల తర్వాత, చివరి 12 పరీక్షల వరకు ఉన్న తేడాలతో సమయ పరిధిని నిర్ణయిస్తాం. ఆ పరిధి హామీ కాదు.">
           When timings vary too much, the dashboard can withhold the exact time. A range uses the
           80th percentile of the latest 5 to 12 errors. Water can arrive outside that range.
+        </p>
+        <p data-te="అంచనా అనిశ్చితంగా ఉంటే, చివరి 3 నుంచి 6 విరామాల్లో అతి తక్కువ, అతి ఎక్కువ విరామాలను చివరి సరఫరా సమయానికి కలిపి చూపిస్తాం. గత సమయాలు మళ్లీ వస్తే ఎలా ఉంటుందో తెలిపే ఉదాహరణ ఇది. నీరు ఈ సమయాల కంటే ముందు లేదా తర్వాత కూడా రావచ్చు.">
+          When timing is uncertain, “If recent gaps repeat” adds the shortest and longest of the last
+          three to six gaps to the latest arrival. This example shows what past gaps would mean today.
+          Water could arrive earlier or later.
         </p>
         <p
           data-te="అంచనా ముందైతే నీరు తరువాత వచ్చింది. అంచనా ఆలస్యమైతే నీరు ముందే వచ్చింది. 30 సెకన్ల లోపు తేడా ఉంటే సమయానికి వచ్చినట్లు లెక్కిస్తాం."

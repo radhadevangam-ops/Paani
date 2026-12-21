@@ -64,7 +64,7 @@ class PostgresTests(unittest.TestCase):
             json={
                 "locality_id": self.lid,
                 "actual_arrival": dt.isoformat(),
-                "duration_minutes": 90,
+                "duration_minutes": 90 if self.now - dt >= timedelta(minutes=90) else None,
             },
         )
 

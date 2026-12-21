@@ -491,6 +491,42 @@ dialog {
 .progress span {
   margin-left: 6px;
 }
+#time-span {
+  background: #f0faff;
+  border-bottom: 1px solid var(--fine);
+  padding: 16px clamp(18px, 2.3vw, 34px);
+}
+.span-title,
+.span-times {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.span-title {
+  font-size: .92rem;
+  color: #144776;
+}
+.span-title svg { width: 18px; height: 18px; }
+.span-times {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  max-width: 30rem;
+  margin: 6px 0;
+  letter-spacing: -.025em;
+  font-weight: 750;
+  line-height: 1.25;
+  font-size: clamp(.98rem, 1.65vw, 1.18rem);
+}
+.span-times time { font-variant-numeric: tabular-nums; }
+.span-times time:last-child { text-align: right; }
+.span-times span { color: #23629a; }
+#span-note { color: #395675; font-size: .86rem; line-height: 1.4; }
+@media (max-width: 620px) {
+  #time-span { padding: 13px 17px 15px; }
+  .span-times { font-size: 1rem; }
+  .span-times time { white-space: pre-line; }
+  .span-title, #span-note { font-size: .84rem; }
+}
 .facts {
   display: grid;
   grid-template-columns: 1.3fr 1fr 0.8fr;

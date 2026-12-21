@@ -27,10 +27,36 @@ class PublicTests(unittest.TestCase):
 
     def test_resident_duration_may_be_unknown(self):
         with patch("backend.store.connect"), patch("backend.store.save_report", return_value=7) as save:
-            for extra in ({}, {"duration_minutes": None}, {"duration_minutes": 90}):
+            for extra in ({}, {"duration_minutes": None}, {"duration_minutes": 1}):
                 r = self.client.post("/reports", json={**self.report, **extra})
                 self.assertEqual(r.status_code, 201, r.text)
                 self.assertEqual(save.call_args.args[1].duration_minutes, extra.get("duration_minutes"))
+
+    def test_duration_cannot_end_in_the_future(self):
+        start = (self.now - timedelta(minutes=7)).astimezone(timezone(timedelta(hours=5, minutes=30)))
+        row = {"actual_arrival": start.isoformat(), "duration_minutes": 90}
+        with patch("backend.store.connect", side_effect=AssertionError("opened database")):
+            response = self.client.post("/reports", json={**row, "locality_id": 1})
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("Leave it blank", response.json()["detail"])
+            replay = self.client.post("/demo/replay", json={"reports": [row]})
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(replay.json()["reports"][0]["duration_minutes"], 90)
+
+    def test_finished_duration_at_server_clock_boundary(self):
+        row = {**self.report, "actual_arrival": (self.now - timedelta(minutes=90)).isoformat()}
+        with (
+            patch("backend.main.datetime") as clock,
+            patch("backend.store.connect"),
+            patch("backend.store.save_report", return_value=7) as save,
+        ):
+            clock.now.return_value = self.now
+            complete = self.client.post("/reports", json={**row, "duration_minutes": 90})
+            self.assertEqual(complete.status_code, 201)
+            clock.now.return_value = self.now - timedelta(seconds=1)
+            early = self.client.post("/reports", json={**row, "duration_minutes": 90})
+            self.assertEqual(early.status_code, 422)
+            save.assert_called_once()
 
     def test_receipt_is_returned_once_and_only_digest_is_stored(self):
         with (
