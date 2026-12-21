@@ -44,6 +44,8 @@ class PublicGuard:
         self.app = app
         self.reports = Window(30, 120)
         self.estimates = Window(12, 120)
+        self.push_settings = Window(20, 180)
+        self.push_tests = Window(4, 40)
         self.undo = Window(12, 60)
         self.demo = Window(60, 240)
         self.visits = Window(60, 300)
@@ -52,6 +54,10 @@ class PublicGuard:
         self.reads = Window(120, 600)
 
     def bucket(self, method, path):
+        if path == "/push/test":
+            return self.push_tests
+        if path.startswith("/push/"):
+            return self.reads if path in {"/push/key", "/push/status"} else self.push_settings
         if path == "/visits":
             return self.visits if method == "POST" else self.visit_reads
         if path.startswith("/admin/") or (method == "POST" and path == "/localities"):

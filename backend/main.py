@@ -9,20 +9,21 @@ from typing import Literal
 
 import psycopg
 from dotenv import load_dotenv
-from fastapi import FastAPI, Depends, Header, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Depends, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
-from . import comparison, store, visits
+from . import alerts, comparison, store, visits
 from .guard import PublicGuard
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.8.1")
+app = FastAPI(title="PAANI", version="2.9.0")
 app.add_middleware(PublicGuard)
 app.include_router(visits.router)
 app.include_router(comparison.router)
+app.include_router(alerts.router)
 Source = Literal["resident", "simulated"]
 
 
@@ -177,7 +178,7 @@ def rename_locality(lid: int, locality: Locality):
 
 
 @app.post("/reports", status_code=201)
-def add_report(report: SupplyReport):
+def add_report(report: SupplyReport, background_tasks: BackgroundTasks):
     now = datetime.now(timezone.utc)
     if report.actual_arrival > now:
         raise HTTPException(422, "Please report an arrival that has already happened.")
@@ -197,6 +198,9 @@ def add_report(report: SupplyReport):
             "UPDATE public.reports SET undo_hash=%s WHERE id=%s",
             (sha256(token.encode()).digest(), report_id),
         )
+    # Only committed resident arrivals can notify. Never hold up a report for delivery.
+    if report.duration_minutes is None and now - report.actual_arrival < alerts.FRESH:
+        background_tasks.add_task(alerts.notify_arrival, report.locality_id, report_id)
     return {"report_id": report_id, "locality_id": report.locality_id, "undo_token": token}
 
 

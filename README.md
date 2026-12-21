@@ -19,7 +19,17 @@ The simulation uses synthetic reports so that you can try a missed arrival witho
 
 Open the [resident page](https://paani-yjo1.onrender.com/app/) and tap **Share QR** to show or save the [QR code](https://paani-yjo1.onrender.com/app/PAANI-QR.png). It opens the public resident page without any simulation, preview or tracking parameters. If the public address changes, regenerate the QR image and update the resident link in the dashboard.
 
-Tap **Add to Home Screen** to use the browser's install prompt or see instructions for Safari and Chrome. When opening a link from a messaging app, switch to the system browser first. The home screen icon opens the resident dashboard. Live reports need an internet connection. The service worker only shows a connection reminder if the dashboard cannot load. It never caches reports, forecasts or private data, and never queues submissions.
+Tap **Add to Home Screen** to use the browser's install prompt or see instructions for Safari and Chrome. When opening a link from a messaging app, switch to the system browser first. The home screen icon opens the resident dashboard. Live reports need an internet connection. The service worker displays opted-in alerts and shows a connection reminder if the dashboard cannot load. It never caches reports, forecasts or private data, and never queues submissions.
+
+### Water alerts
+
+On the resident page, select **Water alerts → Turn on alerts → Allow**. On iPhone or iPad with iOS or iPadOS 16.4 or later, first add PAANI to the Home Screen in Safari and open the new icon. On Android use a supported browser such as Chrome. Choose **Send test alert** to check just this device without submitting a report. In the same menu you can change your alert area or language, or turn alerts off.
+
+A resident needs to report a start in the last 15 minutes with the duration blank. A notification gives the reported start time in IST and the area. Check your own tap. Water can reach homes at different times. There is no automatic sensor. The first eligible report can trigger an alert without independent confirmation. Reports with a duration, old records, forecasts and simulations never trigger alerts. Undo cannot recall a delivered notification.
+
+The server checks the committed report and its area again before sending. An atomic per-area limit allows one batch per hour to avoid repeated alerts. Devices subscribed after the report are skipped. Delivery is best effort. Each message expires at the push service 15 minutes after the reported start. A server restart, connectivity, device settings and browser restrictions can affect delivery. The test button uses the same delivery path and is limited to one test per subscription per minute.
+
+**Deployment.** Apply the Web Push section of `schema.sql` and install `requirements.txt` before enabling alerts. Serve the dashboard over HTTPS. The server creates a stable VAPID signing key in the restricted `paani_push` schema on the first request for a public key. Keep the schema outside the Data API and keep it private in backups. The server stores a browser endpoint, subscription keys, area, language and subscription/test times. Only the public key is returned by the key route. Do not log subscription bodies or provider errors containing endpoint URLs. Turning alerts off removes the subscription. A 404 or 410 from the push service also removes it.
 
 ### Total page views
 
@@ -118,6 +128,8 @@ The guard accepts JSON for writes. It limits bodies to 4 KiB or 64 KiB for simul
 | --- | ---: | ---: |
 | Submit report | 30 | 120 |
 | Submit estimate | 12 | 120 |
+| Change alert settings | 20 | 180 |
+| Send a test alert | 4 | 40 |
 | Undo | 12 | 60 |
 | Simulation | 60 | 240 |
 | Administration | 24 | 90 |

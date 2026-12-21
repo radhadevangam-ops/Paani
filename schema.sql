@@ -88,4 +88,41 @@ BEGIN
         EXECUTE format('REVOKE ALL ON TABLE paani_comparison.resident_estimates FROM %I', api_role);
     END LOOP;
 END $$;
+
+-- Web Push. Server access only. Keep paani_push outside the Data API.
+CREATE SCHEMA IF NOT EXISTS paani_push;
+REVOKE ALL ON SCHEMA paani_push FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS paani_push.signing_key (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    private_pem bytea NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paani_push.subscriptions (
+    endpoint text PRIMARY KEY CHECK (octet_length(endpoint) BETWEEN 20 AND 2048),
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    locality_id bigint NOT NULL REFERENCES public.localities(id) ON DELETE CASCADE,
+    language text NOT NULL CHECK (language IN ('en','te')),
+    subscribed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    tested_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS push_locality ON paani_push.subscriptions(locality_id);
+CREATE TABLE IF NOT EXISTS paani_push.last_alert (
+    locality_id bigint PRIMARY KEY REFERENCES public.localities(id) ON DELETE CASCADE,
+    sent_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE paani_push.signing_key ENABLE ROW LEVEL SECURITY;
+ALTER TABLE paani_push.subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE paani_push.last_alert ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ALL TABLES IN SCHEMA paani_push FROM PUBLIC;
+DO $$
+DECLARE
+    api_role text;
+BEGIN
+    FOR api_role IN
+        SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role')
+    LOOP
+        EXECUTE format('REVOKE ALL ON SCHEMA paani_push FROM %I', api_role);
+        EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA paani_push FROM %I', api_role);
+    END LOOP;
+END $$;
 COMMIT;

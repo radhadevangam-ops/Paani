@@ -14,16 +14,20 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.8.1" />
+    <link rel="icon" href="drop.svg?v=2.9.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.8.1" />
-    <link rel="stylesheet" href="style.css?v=2.8.1" />
-    <script src="comparison.js?v=2.8.1" defer></script>
-    <script src="script.js?v=2.8.1" defer></script>
-    <script src="access.js?v=2.8.1" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.9.0" />
+    <link rel="stylesheet" href="style.css?v=2.9.0" />
+    <script src="comparison.js?v=2.9.0" defer></script>
+    <script src="script.js?v=2.9.0" defer></script>
+    <script src="access.js?v=2.9.0" defer></script>
+    <script src="alerts.js?v=2.9.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="bell-icon" viewBox="0 0 24 24">
+        <path d="M6 9a6 6 0 0 1 12 0c0 6 3 6 3 8H3c0-2 3-2 3-8Zm4 11a2.5 2.5 0 0 0 4 0M12 2v1" />
+      </symbol>
       <symbol id="pin" viewBox="0 0 24 24">
         <path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z" />
         <circle cx="12" cy="10" r="2.8" />
@@ -82,7 +86,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.8.1" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.9.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -112,13 +116,18 @@
           </div>
         </div>
         <div class="access" id="access" hidden>
+          <button id="open-alerts" aria-haspopup="dialog" disabled>
+            <svg aria-hidden="true"><use href="#bell-icon" /></svg>
+            <span data-te="నీటి అలర్ట్‌లు">Water alerts</span>
+          </button>
           <button id="show-qr" aria-haspopup="dialog">
             <svg aria-hidden="true"><use href="#qr-icon" /></svg>
             <span data-te="QR కోడ్">Share QR</span>
           </button>
           <button id="install" aria-haspopup="dialog">
             <svg aria-hidden="true"><use href="#phone-icon" /></svg>
-            <span data-te="హోమ్ స్క్రీన్‌కు జోడించండి">Add to Home Screen</span>
+            <span class="install-full" data-te="హోమ్ స్క్రీన్‌కు జోడించండి">Add to Home Screen</span>
+            <span class="install-short" data-te="జోడించండి">Install</span>
           </button>
         </div>
         <div class="sync" id="sync" hidden>
@@ -326,6 +335,29 @@
         <a href="admin.html" id="admin" hidden>Manage reports</a>
       </footer>
     </main>
+    <dialog id="alert-dialog" class="access-dialog" aria-labelledby="alert-title">
+      <div class="line">
+        <h2 id="alert-title" data-te="నీటి అలర్ట్‌లు">Water alerts</h2>
+        <button class="round" aria-label="Close" data-dismiss autofocus>
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </div>
+      <div class="app-preview">
+        <img src="icon-192.png" alt="" width="46" height="46" />
+        <div><strong id="alert-place"></strong>
+          <span data-te="ఈ ప్రాంతంలో నీరు రావడం మొదలైందని ఎవరైనా నమోదు చేస్తే మీకు తెలియజేస్తాం.">Get a notification when a resident reports that water has started flowing.</span>
+        </div>
+      </div>
+      <p id="alert-status" role="status"></p>
+      <div class="alert-actions">
+        <button id="enable-alerts" class="primary" hidden></button>
+        <button id="test-alerts" class="primary" data-te="పరీక్ష అలర్ట్ పంపండి" hidden>Send test alert</button>
+        <button id="disable-alerts" data-te="అలర్ట్‌లు ఆపండి" hidden>Turn off alerts</button>
+      </div>
+      <p class="install-note" data-te="అలర్ట్‌లు ఈ పరికరానికే వస్తాయి. ఫోన్ నంబరు అవసరం లేదు. మీ ప్రాంతం, భాష, బ్రౌజర్ ఇచ్చే నోటిఫికేషన్ వివరాలను భద్రపరుస్తాం.">
+        Alerts are for this device. PAANI saves your area, language and browser subscription. No phone number is needed.
+      </p>
+    </dialog>
     <dialog id="share-dialog" class="access-dialog" aria-labelledby="share-title">
       <div class="line">
         <h2 id="share-title" data-te="PAANIని పంచుకోండి">Share PAANI</h2>
@@ -408,6 +440,9 @@
         Only submit an arrival you observed in this area. The time and duration will be public. You can
         undo your report in this tab for 10 minutes.
       </p>
+      <p id="notify-warning" data-te="తాజా నివేదికతో మీ ప్రాంతంలోని వారికి అలర్ట్ వెళ్లవచ్చు. నివేదికను రద్దు చేసినా పంపిన అలర్ట్ తిరిగి తీసుకోలేం." hidden>
+        This may alert neighbours. Undoing the report can’t recall a notification.
+      </p>
       <div class="actions">
         <button id="cancel" data-te="సవరించండి" autofocus>Edit</button
         ><button class="primary" id="publish">
@@ -478,6 +513,11 @@
         </p>
       </div>
       <h3 id="privacy-title" data-te="నివేదికలు మరియు గోప్యత">Reports and privacy</h3>
+      <p data-te="నీటి అలర్ట్‌ల కోసం గత 15 నిమిషాల్లో మొదలై, వ్యవధి నమోదు చేయని స్థానికుల నివేదికలనే వాడతాం. ప్రాంతానికి గంటకు ఒక్క అలర్ట్ మాత్రమే పంపుతాం. అంచనాలకు లేదా నమూనాలకు అలర్ట్‌లు రావు. నీటి అలర్ట్‌లలో ఆపితే సర్వర్ నుంచి ఆ బ్రౌజర్ వివరాలు తీసేస్తాం.">
+        Alerts use resident reports of water starting within the last 15 minutes with the duration
+        left blank. Each area gets at most one alert per hour. Forecasts and simulations stay silent.
+        Turn off alerts in Water alerts to remove your subscription from PAANI.
+      </p>
       <p data-te="మీ అంచనా స్వచ్ఛందం. సర్వర్‌లో అంచనా సమయం, పంపిన సమయం, రసీదు హాష్ నిల్వ చేస్తాం. ఈ బ్రౌజర్‌లో ఆ అంచనాకు మాత్రమే ఒక రసీదు ఉంటుంది. అందరికీ మొత్తం ఫలితాలు మాత్రమే చూపిస్తాం.">
         Estimating is optional. The server stores your estimate, submission time and a receipt digest.
         Your browser remembers your choice for this forecast. Only group results are displayed.

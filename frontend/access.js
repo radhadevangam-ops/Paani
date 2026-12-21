@@ -1,5 +1,7 @@
 "use strict";
 
+let workerRegistration;
+
 // Separate from the report form. None of these controls submit reports or count views.
 (() => {
   const share = $("share-dialog");
@@ -86,9 +88,9 @@
     }
   };
 
-  // Only navigation through the public app gets a connection-error fallback.
+  // Share the existing worker with the opt-in alert control.
   if (!requestedDemo && "serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {
+    workerRegistration = navigator.serviceWorker.register("./sw.js").catch(() => {
       // Online reporting remains available in browsers without service worker access.
     });
   }

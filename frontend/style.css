@@ -1380,3 +1380,47 @@ html:lang(te) .hero {
     max-width: 78%;
   }
 }
+
+/* Water alerts stay next to the area and remain visible after installation. */
+.access #open-alerts {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: white;
+}
+.access #open-alerts:hover {
+  background: var(--blue);
+}
+#open-alerts svg {
+  color: var(--lemon);
+}
+.alert-actions {
+  display: grid;
+  gap: 6px;
+}
+#alert-status {
+  overflow-wrap: anywhere;
+}
+#notify-warning {
+  border-left: 3px solid var(--lemon);
+  padding-left: 12px;
+}
+.install-short {
+  display: none;
+}
+@media (min-width: 851px) and (max-width: 1110px), (max-width: 620px) {
+  .install-full {
+    display: none;
+  }
+  .install-short {
+    display: inline;
+  }
+}
+@media (max-width: 400px) {
+  .access button {
+    padding-inline: 6px;
+    font-size: .81rem;
+  }
+  .access #install svg {
+    display: none;
+  }
+}

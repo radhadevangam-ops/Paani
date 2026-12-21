@@ -24,3 +24,38 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+
+// Replace the previous navigation-only worker even if a dashboard tab is still open.
+self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener("push", (event) => {
+  const data = event.data.json();
+  const te = data.language === "te";
+  const title = data.test
+    ? te ? "PAANI · పరీక్ష అలర్ట్" : "PAANI · Test alert"
+    : te ? data.name + "లో నీరు వచ్చినట్లు సమాచారం" : "Water reported in " + data.name;
+  const body = data.test
+    ? te ? "అలర్ట్‌లు పనిచేస్తున్నాయి. ఇది పరీక్ష మాత్రమే." : "Alerts work on this device. This is only a test."
+    : te
+      ? "స్థానికుల ప్రకారం " + data.time + " ISTకి నీరు రావడం మొదలైంది. మీ కుళాయి చూడండి."
+      : "A resident reported water starting at " + data.time + " IST. Check your tap.";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      lang: te ? "te" : "en-IN",
+      icon: "/app/icon-192.png",
+      tag: data.test ? "paani-test" : "paani-water-" + data.report_id,
+      data: { locality: data.locality_id },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL("/app/", self.location.origin);
+  const id = event.notification.data?.locality;
+  if (Number.isSafeInteger(id) && id > 0) target.searchParams.set("locality", String(id));
+  // Open the resident view in the correct area without replacing a report in progress.
+  event.waitUntil(self.clients.openWindow(target.href));
+});

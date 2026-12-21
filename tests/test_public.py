@@ -26,11 +26,17 @@ class PublicTests(unittest.TestCase):
         }
 
     def test_resident_duration_may_be_unknown(self):
-        with patch("backend.store.connect"), patch("backend.store.save_report", return_value=7) as save:
+        with (
+            patch("backend.store.connect"),
+            patch("backend.store.save_report", return_value=7) as save,
+            patch("backend.alerts.notify_arrival") as notify,
+        ):
             for extra in ({}, {"duration_minutes": None}, {"duration_minutes": 1}):
                 r = self.client.post("/reports", json={**self.report, **extra})
                 self.assertEqual(r.status_code, 201, r.text)
                 self.assertEqual(save.call_args.args[1].duration_minutes, extra.get("duration_minutes"))
+            self.assertEqual(notify.call_count, 2)
+            notify.assert_called_with(1, 7)
 
     def test_duration_cannot_end_in_the_future(self):
         start = (self.now - timedelta(minutes=7)).astimezone(timezone(timedelta(hours=5, minutes=30)))
@@ -64,6 +70,7 @@ class PublicTests(unittest.TestCase):
             patch("backend.store.save_report", return_value=7),
             patch("backend.store.check_locality") as locality,
             patch("backend.store.moderate") as moderate,
+            patch("backend.alerts.notify_arrival") as notify,
         ):
             db = connect.return_value.__enter__.return_value
             saved = self.client.post("/reports", json=self.report)
@@ -72,6 +79,7 @@ class PublicTests(unittest.TestCase):
             token = saved.json()["undo_token"]
             self.assertEqual(len(token), 43)
             digest = sha256(token.encode()).digest()
+            notify.assert_called_once_with(1, 7)
             self.assertEqual(db.execute.call_args.args[1], (digest, 7))
             db.execute.return_value.fetchone.return_value = {"undo_hash": digest}
             receipt = {"locality_id": 1, "undo_token": token}
@@ -86,6 +94,7 @@ class PublicTests(unittest.TestCase):
             patch("backend.store.connect") as connect,
             patch("backend.store.check_locality"),
             patch("backend.store.moderate") as moderate,
+            patch("backend.alerts.notify_arrival") as notify,
         ):
             db = connect.return_value.__enter__.return_value
             receipt = {"locality_id": 1, "undo_token": "wrong-token"}
@@ -97,6 +106,7 @@ class PublicTests(unittest.TestCase):
                 self.assertNotIn(receipt["undo_token"], r.text)
                 failures.add(r.text)
             self.assertEqual(len(failures), 1)
+            notify.assert_not_called()
             self.assertEqual(self.client.post("/reports/2/undo", json=receipt).status_code, 429)
             self.assertEqual(self.client.post("/reports", json={}).status_code, 422)
             moderate.assert_not_called()

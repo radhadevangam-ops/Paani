@@ -746,6 +746,9 @@ async function init() {
           ),
         );
       for (const p of places) select.add(new Option(area(p), p.id));
+      const target = new URLSearchParams(location.search).get("locality");
+      if (places.some((p) => String(p.id) === target)) select.value = target;
+      $("open-alerts").disabled = false;
     }
     $("picker").hidden = !demo && places.length === 1;
     $("single").hidden = !$("picker").hidden;
@@ -888,6 +891,7 @@ form.onsubmit = (event) => {
       " IST" +
       (entry.duration_minutes ? " · " + minutes(entry.duration_minutes) : ""),
   );
+  $("notify-warning").hidden = Boolean(entry.duration_minutes) || Date.now() - ms >= 15 * 60000;
   $("confirm").showModal();
 };
 $("publish").onclick = () => {
