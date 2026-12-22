@@ -4,6 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#102d54" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' https://paani-yjo1.onrender.com; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' data:" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="PAANI" />
@@ -14,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.9.0" />
+    <link rel="icon" href="drop.svg?v=2.10.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.9.0" />
-    <link rel="stylesheet" href="style.css?v=2.9.0" />
-    <script src="comparison.js?v=2.9.0" defer></script>
-    <script src="script.js?v=2.9.0" defer></script>
-    <script src="access.js?v=2.9.0" defer></script>
-    <script src="alerts.js?v=2.9.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.10.0" />
+    <link rel="stylesheet" href="style.css?v=2.10.0" />
+    <script src="comparison.js?v=2.10.0" defer></script>
+    <script src="script.js?v=2.10.0" defer></script>
+    <script src="access.js?v=2.10.0" defer></script>
+    <script src="alerts.js?v=2.10.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -86,7 +89,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.9.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.10.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -140,10 +143,10 @@
       <aside id="notice" role="alert" hidden>
         <span id="warning"></span><button id="retry" data-te="మళ్లీ ప్రయత్నించండి">Try again</button>
       </aside>
-      <div id="loading" role="status" data-te="నీటి సరఫరా వివరాలు తెస్తున్నాం…">
+      <div id="loading" role="status" data-te="నీటి సరఫరా వివరాలు తెస్తున్నాం…" hidden>
         Loading the tracker…
       </div>
-      <div id="dashboard" hidden>
+      <div id="dashboard" class="opening" aria-busy="true">
         <div class="grid">
           <section class="overview">
             <div class="hero">
@@ -151,7 +154,7 @@
                 <svg><use href="#clock" /></svg
                 ><span data-te="తదుపరి నీటి సరఫరా అంచనా">Next expected arrival</span>
               </div>
-              <h2 id="prediction" aria-live="polite"></h2>
+              <h2 id="prediction" aria-live="polite">Checking reports…</h2>
               <div id="day"></div>
               <p id="range"></p>
               <div id="round-actions" hidden>
@@ -217,7 +220,7 @@
                 ><button type="button" data-gap="48">+48 h</button>
                 <button type="button" id="reset-demo" data-te="మొదటికి">Reset</button>
               </div>
-              <button type="submit" class="primary" id="save">
+              <button type="submit" class="primary" id="save" disabled>
                 <svg><use href="#plus" /></svg><span id="submit-label">Submit report</span>
               </button>
               <p id="report-message" role="status"></p>
@@ -369,11 +372,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png" width="225" height="225" alt="PAANI QR code" />
-        <a id="resident-link" href="https://paani-yjo1.onrender.com/app/">paani-yjo1.onrender.com/app/</a>
+        <img id="qr-image" src="PAANI-QR.png?v=2.10.0" width="225" height="225" alt="PAANI QR code" />
+        <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.10.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>

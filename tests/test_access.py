@@ -8,6 +8,7 @@ from urllib.parse import urljoin, urlsplit
 
 from fastapi.testclient import TestClient
 
+from backend.guard import DASHBOARD_ORIGIN
 from main import app
 
 dashboard = "https://testserver/app/"
@@ -66,9 +67,56 @@ class AccessTests(unittest.TestCase):
     def test_standalone_launch_uses_clean_dashboard_url(self):
         manifest = self.manifest()
         self.assertEqual(manifest["display"], "standalone")
-        for field in ("id", "start_url", "scope"):
-            with self.subTest(field=field):
-                self.assertEqual(urljoin(manifest_url, manifest[field]), dashboard)
+        for base in (dashboard, DASHBOARD_ORIGIN + "/Paani/frontend/"):
+            for field in ("id", "start_url", "scope"):
+                with self.subTest(base=base, field=field):
+                    url = urljoin(base, "manifest.webmanifest")
+                    self.assertEqual(urljoin(url, manifest[field]), base)
+
+    def test_shared_address_and_cached_layout_match_the_release(self):
+        page = self.get_asset(dashboard, "text/html").text
+        self.assertIn(f'id="resident-link" href="{DASHBOARD_ORIGIN}/Paani/"', page)
+        worker = self.client.get("/app/sw.js").text
+        self.assertIn(f'const version = "{app.version}"', worker)
+        for asset in ("script.js", "access.js", "comparison.js", "alerts.js",
+                      "style.css", "village.webp", "drop.svg", "PAANI-QR.png"):
+            self.assertIn(f'{asset}?v={app.version}"', page)
+            self.assertIn(f'"{asset}"', worker)
+
+    def test_static_site_can_read_health_and_simulate_without_credentials(self):
+        headers = {"Origin": DASHBOARD_ORIGIN}
+        responses = [
+            self.client.get("/health", headers=headers),
+            self.client.post("/demo/replay", headers=headers, json={"reports": []}),
+            self.client.post("/reports", headers=headers, json={}),
+        ]
+        self.assertEqual([r.status_code for r in responses], [200, 200, 422])
+        for r in responses:
+            self.assertEqual(r.headers["access-control-allow-origin"], DASHBOARD_ORIGIN)
+            self.assertNotIn("access-control-allow-credentials", r.headers)
+        foreign = self.client.get("/health", headers={"Origin": DASHBOARD_ORIGIN + ".example"})
+        self.assertNotIn("access-control-allow-origin", foreign.headers)
+
+    def test_preflight_only_for_public_routes_and_headers(self):
+        def preflight(path, method="POST", header="content-type"):
+            return self.client.options(path, headers={
+                "Origin": DASHBOARD_ORIGIN,
+                "Access-Control-Request-Method": method,
+                "Access-Control-Request-Headers": header,
+            })
+
+        for path in ("/reports", "/reports/7/undo", "/localities/1/estimates", "/visits",
+                     "/demo/replay", "/push/subscribe", "/push/status", "/push/unsubscribe",
+                     "/push/test"):
+            response = preflight(path)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertEqual(response.headers["access-control-allow-origin"], DASHBOARD_ORIGIN)
+        for path in ("/health", "/localities", "/localities/1/overview", "/visits", "/push/key"):
+            self.assertEqual(preflight(path, "GET").status_code, 200)
+        for path, method in (("/localities", "POST"), ("/admin/1/reports", "GET"),
+                             ("/admin/1/locality", "PATCH"), ("/app/admin.html", "GET")):
+            self.assertNotIn("access-control-allow-origin", preflight(path, method).headers)
+        self.assertEqual(preflight("/reports", header="x-admin-key").status_code, 400)
 
     def test_manifest_icons_match_served_pngs(self):
         served = set()

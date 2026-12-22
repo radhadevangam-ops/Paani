@@ -396,10 +396,28 @@ dialog {
   display: flex;
   flex-direction: column;
 }
+/* Keep the real form usable during startup without suggesting an empty history. */
+.opening > :not(.grid),
+.opening #progress {
+  display: none;
+}
+.opening .facts strong:empty::after {
+  content: "—";
+  color: var(--muted);
+}
+.opening[aria-busy="true"] .kicker svg {
+  animation: checking 2s linear infinite;
+}
+@keyframes checking {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opening[aria-busy="true"] .kicker svg { animation: none; }
+}
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.6.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.10.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;

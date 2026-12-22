@@ -8,6 +8,11 @@ const select = $("locality-select");
 const form = $("report-form");
 const input = $("arrival-time");
 const requestedDemo = new URLSearchParams(location.search).get("demo") === "1";
+// Only the published static dashboard uses the separate API. Local copies stay local.
+const apiOrigin = location.origin === "https://radhadevangam-ops.github.io"
+  ? "https://paani-yjo1.onrender.com" : "";
+if (apiOrigin) $("admin").href = apiOrigin + "/app/admin.html";
+const opening = () => $("dashboard").classList.contains("opening");
 const HOUR = 3600000;
 const WEEK = 7 * 24 * HOUR;
 const demoKey = "paani-demo-v2";
@@ -46,6 +51,7 @@ let demo = requestedDemo,
   pending;
 let receipts = [];
 let autoTime = true;
+let slowStart = false;
 function readSession(key) {
   try {
     return JSON.parse(sessionStorage.getItem(key));
@@ -146,14 +152,12 @@ function setLabels() {
   $("refresh").title = $("refresh").getAttribute("aria-label");
   document.title =
     "PAANI · " + (demo ? t("Simulation", "నమూనా") : t("Water supply tracker", "నీటి సరఫరా వివరాలు"));
-  if (!config) {
-    set("mode", t("Connecting…", "కనెక్ట్ అవుతోంది…"));
-    $("practice").hidden = demo;
-    return;
-  }
+  if (opening()) openingMessage();
   set(
     "mode",
-    demo ? t("Simulation · Test data", "నమూనా · పరీక్ష డేటా") : t("Resident reports", "నివాసుల నివేదికలు"),
+    demo ? t("Simulation · Test data", "నమూనా · పరీక్ష డేటా")
+      : places.length ? t("Resident reports", "నివాసుల నివేదికలు")
+        : t("Local water supply", "స్థానిక నీటి సరఫరా"),
   );
   set("pick-label", demo ? t("Test scenario", "ఉదాహరణ") : t("Locality", "ప్రాంతం"));
   set(
@@ -187,18 +191,19 @@ function setLabels() {
   }
 }
 
-async function api(path, body) {
+async function api(path, body, timeout = 65000) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 65000);
+  const timer = setTimeout(() => controller.abort(), timeout);
   let response, data;
   try {
-    response = await fetch(path, {
+    response = await fetch(apiOrigin + path, {
       cache: "no-store",
+      credentials: "omit",
       signal: controller.signal,
+      headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body
         ? {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
           }
         : {}),
@@ -238,6 +243,45 @@ async function api(path, body) {
   }
   return data;
 }
+
+// A sleeping host can return temporary HTML or fail CORS before FastAPI is ready.
+// Retry only the read-only startup check. Never replay a report or an alert.
+async function connect() {
+  const until = Date.now() + 90000;
+  for (let delay = 1500; ; delay = Math.min(delay * 2, 10000)) {
+    try {
+      const info = await api("/health", undefined, Math.max(1, until - Date.now()));
+      if (info.status === "running" && typeof info.resident_configured === "boolean") return info;
+      throw Error(t("Could not load PAANI. Try again.", "మళ్లీ ప్రయత్నించండి."));
+    } catch (error) {
+      if (navigator.onLine === false || Date.now() + delay >= until ||
+          (error.status && error.status < 500)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+function openingMessage() {
+  if (!$("notice").hidden) {
+    set("prediction", t("Unable to connect", "కనెక్ట్ కాలేదు"));
+    set("range", t("Check your connection and try again.", "ఇంటర్నెట్ కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి."));
+    return;
+  }
+  set("prediction", demo
+    ? t("Loading simulation…", "నమూనా తెస్తున్నాం…")
+    : t("Checking reports…", "నివేదికలు చూస్తున్నాం…"));
+  if (slowStart) {
+    set("range", t(
+      "Still connecting. This can take about a minute.",
+      "కనెక్ట్ అవుతోంది. ఒక నిమిషం పట్టవచ్చు.",
+    ));
+    return;
+  }
+  set("range", demo ? "" : t(
+    "You can enter the arrival time while we connect.",
+    "వివరాలు వచ్చేలోపు నీరు వచ్చిన సమయం నమోదు చేయవచ్చు.",
+  ));
+}
 function seed(key) {
   if (key === "empty") return [];
   let ms = Date.parse(key === "original" ? "2026-12-12T06:00:00+05:30" : "2026-12-01T06:00:00+05:30");
@@ -269,6 +313,7 @@ function message(value = "", error = false) {
 function warn(error) {
   set("warning", error.message);
   $("notice").hidden = false;
+  if (opening()) openingMessage();
 }
 function lock(on) {
   busy = on;
@@ -276,11 +321,15 @@ function lock(on) {
     select,
     $("refresh"),
     $("retry"),
-    $("lang"),
     ...form.elements,
     ...document.querySelectorAll("#receipts button"),
   ])
     el.disabled = on;
+  $("lang").disabled = on && !opening();
+  if (opening() && !demo) {
+    input.disabled = $("duration").disabled = $("now").disabled = false;
+  }
+  $("save").disabled = on || !state;
   $("dashboard").setAttribute("aria-busy", String(on));
 }
 
@@ -594,6 +643,7 @@ function drawLedger(data) {
 }
 function render(data) {
   state = data;
+  $("dashboard").classList.remove("opening");
   drawEstimate(data.prediction);
   comparison.draw();
   drawHistory(data.reports);
@@ -713,10 +763,17 @@ async function load(reset = true) {
 async function init() {
   lock(true);
   $("notice").hidden = true;
-  $("loading").hidden = false;
+  $("practice").hidden = demo;
+  $("access").hidden = demo;
+  if (!demo && autoTime && !input.value) fill();
+  slowStart = false;
   setLabels();
+  const reminder = setTimeout(() => {
+    slowStart = true;
+    if (opening()) openingMessage();
+  }, 8000);
   try {
-    config = await api("/health");
+    config = await connect();
     demo = requestedDemo || !config.resident_configured;
     document.body.classList.toggle("demo", demo);
     $("practice").hidden = demo;
@@ -733,7 +790,9 @@ async function init() {
     $("sync").hidden = demo;
     $("access").hidden = demo;
     $("admin").hidden = demo || !config.admin_configured;
+    $("open-alerts").disabled = true;
     select.replaceChildren();
+    places = [];
     if (demo) {
       for (const [key, scenario] of Object.entries(scenarios)) select.add(new Option(scenario[0], key));
     } else {
@@ -771,11 +830,12 @@ async function init() {
       } else await replay(seed(select.value));
     } else {
       await refreshData();
-      fill();
+      bounds();
     }
   } catch (err) {
     warn(err);
   } finally {
+    clearTimeout(reminder);
     $("loading").hidden = true;
     lock(false);
   }
@@ -914,7 +974,10 @@ select.onchange = () => load();
 $("reset-demo").onclick = () => load();
 document.querySelectorAll("[data-gap]").forEach((btn) => (btn.onclick = () => fill(Number(btn.dataset.gap))));
 $("refresh").onclick = () => (state ? load(false) : $("retry").click());
-$("retry").onclick = () => (select.value ? load(!state) : init());
+$("retry").onclick = () => (opening() || !select.value ? init() : load(!state));
+window.addEventListener("online", () => {
+  if (opening() && !busy && !$("notice").hidden) init();
+});
 $("lang").onclick = () => {
   telugu = !telugu;
   try {

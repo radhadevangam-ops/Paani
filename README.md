@@ -2,7 +2,7 @@
 
 PAANI estimates the next **reported water arrival** in one locality at a time. A 48-hour gap might mean a delay, a missing report, or both. The app cannot distinguish those cases from the timestamps alone.
 
-[Open resident reports](https://paani-yjo1.onrender.com/app/) · [Try the simulation](https://paani-yjo1.onrender.com/app/?demo=1)
+[Open resident reports](https://radhadevangam-ops.github.io/Paani/) · [Try the simulation](https://radhadevangam-ops.github.io/Paani/?demo=1)
 
 ## Using the public pilot
 
@@ -17,9 +17,15 @@ The simulation uses synthetic reports so that you can try a missed arrival witho
 
 ### Share and install
 
-Open the [resident page](https://paani-yjo1.onrender.com/app/) and tap **Share QR** to show or save the [QR code](https://paani-yjo1.onrender.com/app/PAANI-QR.png). It opens the public resident page without any simulation, preview or tracking parameters. If the public address changes, regenerate the QR image and update the resident link in the dashboard.
+Open the [resident page](https://radhadevangam-ops.github.io/Paani/) and tap **Share QR** to show or save the [QR code](https://radhadevangam-ops.github.io/Paani/frontend/PAANI-QR.png). It opens the public resident page without any simulation, preview or tracking parameters. If the public address changes, regenerate the QR image and update the resident link in the dashboard.
 
-Tap **Add to Home Screen** to use the browser's install prompt or see instructions for Safari and Chrome. When opening a link from a messaging app, switch to the system browser first. The home screen icon opens the resident dashboard. Live reports need an internet connection. The service worker displays opted-in alerts and shows a connection reminder if the dashboard cannot load. It never caches reports, forecasts or private data, and never queues submissions.
+Tap **Add to Home Screen** to use the browser's install prompt or see instructions for Safari and Chrome. When opening a link from a messaging app, switch to the system browser first. The home screen icon opens the resident dashboard. Live reports need an internet connection. The service worker displays opted-in alerts. Reports, forecasts and personal data stay out of its cache. It never queues submissions.
+
+The [public link](https://radhadevangam-ops.github.io/Paani/) opens the dashboard on GitHub Pages. It preserves simulation, preview, and locality parameters. The screen and time fields work while the Render API wakes up. The dashboard checks the connection for up to 90 seconds and enables submission once the locality and its reports load. A failed submission requires a manual check of the history before retrying.
+
+The [previous link](https://paani-yjo1.onrender.com/app/) still works. On supported devices it saves a copy of the layout for repeat openings, but the very first visit can still show Render’s startup screen. Replace old printed codes and home screen shortcuts with the public link to avoid that screen. Alerts belong to the site where they were enabled. To move them, turn them off on the old site and turn them on once on the new site.
+
+The API allows credential-free browser requests from the published Pages origin only on the resident endpoints. Administration stays on Render. Keep the API version, versioned dashboard assets, and the service worker layout version in sync on releases.
 
 ### Water alerts
 
@@ -35,7 +41,7 @@ The server checks the committed report and its area again before sending. An ato
 
 Each successful, visible opening of the resident page adds one view, including immediate reloads, new tabs and back or forward navigation. Opening the page three times in the same browser adds three views. The total cannot establish how many individual residents used PAANI.
 
-The simulation, admin page, background updates, switching between open tabs, refreshing report data and language changes do not increment the counter. Use [the counter preview](https://paani-yjo1.onrender.com/app/?preview=1) to look at the live dashboard without adding a view. Report submissions from that page still affect the live database. Use the simulation to practice reporting.
+The simulation, admin page, background updates, switching between open tabs, refreshing report data and language changes do not increment the counter. Use [the counter preview](https://radhadevangam-ops.github.io/Paani/?preview=1) to look at the live dashboard without adding a view. Report submissions from that page still affect the live database. Use the simulation to practice reporting.
 
 Anyone can read the total and start time at [GET /visits](https://paani-yjo1.onrender.com/visits). The existing `total_visits` field holds the page view total. The page confirms each opening with its own single-use token so that duplicate network deliveries count only once. The counter uses no cookies and stores no individual viewing history, IP addresses or browser IDs. Browser privacy signals, blocked JavaScript, rate limits and network errors can reduce the count. Common automated clients are filtered, but this figure is an estimate.
 
@@ -56,10 +62,10 @@ Open [the local replay](http://127.0.0.1:8000/app/?demo=1). No database or API k
 2. Tap **+48 h**, then **Add simulated report**. The next reported arrival is on 5 December. Open **See each prediction and outcome** to check the 24-hour miss.
 3. Choose **One long gap**. Five checks have errors of 24, 0, 0, 0 and 0 hours. The average is 4.8 hours. The fourth smallest error is zero, so the app withholds a misleading zero-width range and shows the worst miss.
 4. Choose **Variable gaps** to see a nonzero provisional interval. Choose **Growing gaps** for a counterexample. Always repeating the latest gap gets 2 hours of mean absolute error versus 4.5 for PAANI across six checks.
-5. Try [alternating mornings](https://paani-yjo1.onrender.com/app/?demo=1&scenario=alternating). Eight daily arrivals alternate between 6 AM and 11 AM. The next estimate is 6 AM IST. The range remains wide because the earlier forecasts missed by hours. [Weekly pattern](https://paani-yjo1.onrender.com/app/?demo=1&scenario=weekly) uses the next weekday instead.
-6. Try [6 AM, midnight, 11 AM](https://paani-yjo1.onrender.com/app/?demo=1&scenario=irregular). The two gaps are 18 and 35 hours. PAANI marks the timing uncertain. [Recent gaps matter](https://paani-yjo1.onrender.com/app/?demo=1&scenario=recent) shows when a weighted average wins. Open **Forecast checks** to see which rule was chosen.
-7. Try [Four reports, one arrival](https://paani-yjo1.onrender.com/app/?demo=1&scenario=overlap). The four simulated starts are 12 minutes apart and each supply lasts three hours. All four reports stay visible. The forecast waits for another distinct arrival.
-8. Try [Interrupted morning pattern](https://paani-yjo1.onrender.com/app/?demo=1&scenario=interrupted). A 6 AM and 11 AM alternation breaks twice. Open **Forecast checks** to see **Similar start times**. After the last 11 AM report, the estimate is 6 AM the next day. Earlier misses still make the range wide.
+5. Try [alternating mornings](https://radhadevangam-ops.github.io/Paani/?demo=1&scenario=alternating). Eight daily arrivals alternate between 6 AM and 11 AM. The next estimate is 6 AM IST. The range remains wide because the earlier forecasts missed by hours. [Weekly pattern](https://radhadevangam-ops.github.io/Paani/?demo=1&scenario=weekly) uses the next weekday instead.
+6. Try [6 AM, midnight, 11 AM](https://radhadevangam-ops.github.io/Paani/?demo=1&scenario=irregular). The two gaps are 18 and 35 hours. PAANI marks the timing uncertain. [Recent gaps matter](https://radhadevangam-ops.github.io/Paani/?demo=1&scenario=recent) shows when a weighted average wins. Open **Forecast checks** to see which rule was chosen.
+7. Try [Four reports, one arrival](https://radhadevangam-ops.github.io/Paani/?demo=1&scenario=overlap). The four simulated starts are 12 minutes apart and each supply lasts three hours. All four reports stay visible. The forecast waits for another distinct arrival.
+8. Try [Interrupted morning pattern](https://radhadevangam-ops.github.io/Paani/?demo=1&scenario=interrupted). A 6 AM and 11 AM alternation breaks twice. Open **Forecast checks** to see **Similar start times**. After the last 11 AM report, the estimate is 6 AM the next day. Earlier misses still make the range wide.
 
 The **Original example** preset replays 12 and 14 December at 6 AM and 16 December at 8 AM. The 49-hour median gives 18 December at 9 AM. Two gaps do not give a historical check yet.
 
@@ -77,7 +83,7 @@ All examples use synthetic December 2026 times. The browser can keep the scenari
 * Historical checks use only the arrivals and errors available before the event being scored. The bars show the ordinary mean absolute error for each baseline and for PAANI's actual sequence of choices, including its early misses.
 * A provisional range uses the nearest-rank 80th percentile of the last 5 to 12 absolute errors of PAANI's choices. The lower end cannot precede the latest event. A zero radius or fewer than five checks suppresses the range. These thresholds are pilot assumptions. The window has no guaranteed coverage.
 * The dashboard can show **Timing uncertain** for irregular early reports or a sudden large miss. When no pattern qualifies, a wide error range replaces a single time. A zero radius gives only a date. The API retains a numerical estimate for evaluation, including on uncertain rounds. Check the `timing` field before displaying it.
-* [If recent gaps repeat](https://paani-yjo1.onrender.com/app/?demo=1&scenario=uneven) illustrates what the shortest and longest of the last three to six gaps would mean after the latest arrival. It appears for uncertain timing with at least three gaps and disappears after its end in resident mode. This example is separate from the forecast window and never enters prospective scoring. Water can arrive outside either range.
+* [If recent gaps repeat](https://radhadevangam-ops.github.io/Paani/?demo=1&scenario=uneven) illustrates what the shortest and longest of the last three to six gaps would mean after the latest arrival. It appears for uncertain timing with at least three gaps and disappears after its end in resident mode. This example is separate from the forecast window and never enters prospective scoring. Water can arrive outside either range.
 * Calculations use at most 250 recent raw reports from a single locality and source. The display uses IST. Durations only affect grouping. Historical checks replay **arrival order**, so late submissions can change a replay. Use saved predictions for prospective evaluation.
 
 ## PAANI vs residents

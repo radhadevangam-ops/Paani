@@ -1,14 +1,67 @@
 "use strict";
-// Keep all API requests, reports and forecasts on the network. A failed launch
-// should never present a cached water prediction as current.
+const root = new URL(self.registration.scope);
+const asset = (file) => new URL(file, root).href;
+const version = "2.10.0";
+const cacheName = "paani-layout-" + version;
+const html = asset("index.html");
+// Only the legacy /app/ host can sleep. Pages already serves these files independently.
+const useLayout = root.pathname === "/app/";
+const layout = new Set([
+  ...["style.css", "comparison.js", "script.js", "access.js", "alerts.js",
+      "village.webp", "drop.svg", "PAANI-QR.png"].map((name) => asset(name + "?v=" + version)),
+  ...["dm-sans.woff2", "manifest.webmanifest", "icon-192.png", "apple-touch-icon.png"].map(asset),
+]);
+
+async function saveLayout() {
+  // Verify the dashboard before caching it. Never store a provider startup page.
+  const page = await fetch(html, { cache: "reload" });
+  const markup = await page.clone().text();
+  if (!page.ok || !markup.includes('id="report-form"') ||
+      !markup.includes('script.js?v=' + version + '"')) return;
+  const cache = await caches.open(cacheName);
+  await Promise.all([...layout].map(async (url) => {
+    const response = await fetch(url, { cache: "reload" });
+    if (!response.ok || response.headers.get("content-type")?.includes("text/html"))
+      throw Error("Dashboard asset unavailable");
+    await cache.put(url, response);
+  }));
+  // Make the layout available only when every dependent file is present.
+  await cache.put(html, page);
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    // Blocked or full storage must not disable device alerts.
+    if (useLayout) await saveLayout().catch(() => {});
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    await self.clients.claim();
+    if (useLayout) {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((key) => key.startsWith("paani-layout-") && key !== cacheName)
+        .map((key) => caches.delete(key)));
+    }
+  })());
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET" || request.mode !== "navigate") return;
+  if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !["/app/", "/app/index.html"].includes(url.pathname))
-    return;
-  event.respondWith(
-    fetch(request).catch(
+  const dashboard = request.mode === "navigate" && url.origin === root.origin &&
+    [root.pathname, root.pathname + "index.html"].includes(url.pathname);
+  // Every API call (including forecasts), admin page and write stays on the network.
+  if (!dashboard && !(useLayout && layout.has(url.href))) return;
+  event.respondWith((async () => {
+    if (useLayout) {
+      const stored = await caches.match(dashboard ? html : url.href, { cacheName }).catch(() => null);
+      if (stored) return stored;
+    }
+    if (!dashboard) return fetch(request);
+    return fetch(request).catch(
       () =>
         new Response(
           `<!doctype html><html lang="en"><meta charset="utf-8">
@@ -21,13 +74,9 @@ self.addEventListener("fetch", (event) => {
           <a href="">Try again · <span lang="te">మళ్లీ ప్రయత్నించండి</span></a></html>`,
           { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
         ),
-    ),
-  );
+    );
+  })());
 });
-
-// Replace the previous navigation-only worker even if a dashboard tab is still open.
-self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
   const data = event.data.json();
@@ -44,7 +93,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body,
       lang: te ? "te" : "en-IN",
-      icon: "/app/icon-192.png",
+      icon: asset("icon-192.png"),
       tag: data.test ? "paani-test" : "paani-water-" + data.report_id,
       data: { locality: data.locality_id },
     }),
@@ -53,7 +102,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = new URL("/app/", self.location.origin);
+  const target = new URL(root.href);
   const id = event.notification.data?.locality;
   if (Number.isSafeInteger(id) && id > 0) target.searchParams.set("locality", String(id));
   // Open the resident view in the correct area without replacing a report in progress.

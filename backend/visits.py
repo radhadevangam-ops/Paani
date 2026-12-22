@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import store
+from .guard import DASHBOARD_ORIGIN
 
 router = APIRouter()
 PENDING_SECONDS = 60
@@ -35,7 +36,10 @@ def eligible(request: Request):
         ))
         and "prefetch" not in purpose
         and "prerender" not in purpose
-        and headers.get("sec-fetch-site", "same-origin") == "same-origin"
+        and (
+            headers.get("sec-fetch-site", "same-origin") == "same-origin"
+            or headers.get("origin") == DASHBOARD_ORIGIN
+        )
         and headers.get("dnt") != "1"
         and headers.get("sec-gpc") != "1"
     )
@@ -84,7 +88,7 @@ def total(request: Request, opening: bool = Query(False, alias="open")):
 @router.post("/visits", include_in_schema=False)
 def opened(request: Request, payload: PageOpen):
     host = request.headers.get("host", "")
-    allowed = {f"https://{host}"}
+    allowed = {f"https://{host}", DASHBOARD_ORIGIN}
     if request.url.hostname in {"127.0.0.1", "localhost", "::1"}:
         allowed.add(f"http://{host}")
     if (

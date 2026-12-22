@@ -4,99 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#102d54" />
+    <meta name="referrer" content="no-referrer" />
     <title>PAANI · Water supply tracker</title>
-    <link rel="stylesheet" href="frontend/style.css?v=2.9.0" />
-    <style>
-      body {
-        min-height: 100svh;
-        display: grid;
-        align-items: center;
-      }
-      main.shell {
-        max-width: 640px;
-        padding: 44px 0;
-      }
-      .mark {
-        font-size: 38px;
-      }
-      h1 {
-        margin: 24px 0 12px;
-      }
-      p {
-        color: var(--muted);
-        max-width: 55ch;
-      }
-      .choices {
-        display: grid;
-        gap: 14px;
-        margin: 30px 0 22px;
-      }
-      .choices a {
-        display: block;
-        padding: 21px 24px;
-        border-radius: 16px;
-        color: var(--ink);
-        background: white;
-        border: 1px solid var(--fine);
-        font-size: 20px;
-        text-decoration: none;
-      }
-      .choices a:first-child {
-        background: var(--navy);
-        color: white;
-      }
-      .choices a:hover {
-        border-color: var(--blue);
-      }
-      .choices a:first-child strong {
-        color: var(--lemon);
-      }
-      .choices a:hover strong {
-        text-decoration: underline;
-        text-underline-offset: 4px;
-      }
-      .choices small {
-        display: block;
-        color: var(--muted);
-        margin-top: 6px;
-        font-size: 15px;
-        font-weight: normal;
-      }
-      .choices a:first-child small {
-        color: var(--glacier);
-      }
-      .choices small {
-        background: none;
-        padding: 0;
-      }
-    </style>
+    <link rel="preconnect" href="https://paani-yjo1.onrender.com" crossorigin />
+    <script>
+      // Open the dashboard directly and preserve preview, simulation and locality links.
+      location.replace("./frontend/" + location.search + location.hash);
+    </script>
   </head>
   <body>
-    <main class="shell">
-      <div class="mark">
-        <img src="frontend/drop.svg?v=2.9.0" alt="" width="32" height="39" />paani<span>.</span>
-      </div>
-      <h1>Water supply tracker</h1>
-      <p>
-        PAANI uses the gaps between reported arrivals to estimate when water might come next. A missing
-        report can make the gap look longer.
-      </p>
-      <div class="choices">
-        <a href="https://paani-yjo1.onrender.com/app/">
-          <strong>Open resident reports</strong>
-          <small>View your locality’s history or record an actual water arrival.</small>
-        </a>
-        <a href="https://paani-yjo1.onrender.com/app/?demo=1">
-          <strong>Try the simulation</strong>
-          <small
-            >Change a test arrival and see how far the estimate misses. Test reports stay separate from
-            resident data.</small
-          >
-        </a>
-      </div>
-      <a href="https://github.com/radhadevangam-ops/Paani#how-the-forecast-works"
-        >How the forecast works</a
-      >
-    </main>
+    <a href="./frontend/">Open PAANI · నీటి సరఫరా వివరాలు</a>
   </body>
 </html>

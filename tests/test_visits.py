@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
 
 from backend import store
+from backend.guard import DASHBOARD_ORIGIN
 from main import app
 
 dsn = os.getenv("PAANI_TEST_DSN")
@@ -108,6 +109,17 @@ class VisitTests(unittest.TestCase):
         for client in (self.browser(), self.browser()):
             self.confirm(client, self.prime(client))
         self.assertEqual(self.stats()["total_visits"], self.before["total_visits"] + 2)
+
+    def test_static_dashboard_obeys_privacy_and_single_use_rules(self):
+        client = self.browser()
+        client.headers.update({"Origin": DASHBOARD_ORIGIN, "Sec-Fetch-Site": "cross-site"})
+        token = self.prime(client)
+        self.confirm(client, token)
+        self.confirm(client, token)
+        for signal in ("DNT", "Sec-GPC"):
+            response = client.get("/visits?open=1", headers={signal: "1"})
+            self.assertNotIn("token", response.json())
+        self.assertEqual(self.stats()["total_visits"], self.before["total_visits"] + 1)
 
     def test_two_tabs_in_one_browser_count_independently(self):
         client = self.browser()

@@ -1,5 +1,6 @@
 """Small public pilot safeguards. Quotas are per application process."""
 
+import re
 from collections import Counter, deque
 from math import ceil
 from threading import Lock
@@ -7,9 +8,40 @@ from time import monotonic
 
 from fastapi import HTTPException
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
 TOO_LARGE = "Request too large. Send a smaller set of reports."
+DASHBOARD_ORIGIN = "https://radhadevangam-ops.github.io"
+
+
+class ResidentCors(CORSMiddleware):
+    """Only the public dashboard can use these routes from a second origin."""
+
+    routes = {
+        "GET": re.compile(r"/(health|visits|localities|localities/[0-9]+/overview|push/key)"),
+        "POST": re.compile(
+            r"/(visits|reports|reports/[0-9]+/undo|localities/[0-9]+/estimates|"
+            r"demo/replay|push/(subscribe|status|unsubscribe|test))"
+        ),
+    }
+
+    def __init__(self, app):
+        super().__init__(
+            app, allow_origins=[DASHBOARD_ORIGIN], allow_methods=list(self.routes),
+            allow_headers=["Content-Type"], allow_credentials=False,
+        )
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            method = scope["method"]
+            if method == "OPTIONS":
+                method = Headers(scope=scope).get("access-control-request-method")
+            route = self.routes.get(method)
+            if route and route.fullmatch(scope["path"]):
+                return await super().__call__(scope, receive, send)
+        # In particular, keep admin keys and locality management on the original host.
+        return await self.app(scope, receive, send)
 
 
 class Window:

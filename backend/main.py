@@ -16,11 +16,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from . import alerts, comparison, store, visits
-from .guard import PublicGuard
+from .guard import PublicGuard, ResidentCors
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.9.0")
+app = FastAPI(title="PAANI", version="2.10.0")
 app.add_middleware(PublicGuard)
+app.add_middleware(ResidentCors)
 app.include_router(visits.router)
 app.include_router(comparison.router)
 app.include_router(alerts.router)
