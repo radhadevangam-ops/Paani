@@ -95,7 +95,7 @@ class PostgresTests(unittest.TestCase):
 
     def test_backfill_is_not_credit(self):
         self.seed()
-        self.add(0.5)
+        self.add(1/6)  # 50 minutes after the first report, a separate supply.
         previous = self.view()["ledger"][-1]
         self.assertEqual(previous["status"], "late")
         self.assertIsNone(previous["error_hours"])
@@ -138,10 +138,36 @@ class PostgresTests(unittest.TestCase):
     def test_nearby_reports_keep_pending(self):
         self.seed()
         original = self.view()["ledger"][0]
-        self.add(0.9)
+        self.add(0.5)
         state = self.view()
         self.assertEqual(state["ledger"], [original])
         self.assertEqual(state["prediction"]["observations"], 2)
+        self.assertEqual(state["prediction"]["next_gap_hours"], 47.25)
+        self.assertEqual(state["prediction"]["arrival_groups"][-1]["report_count"], 2)
+        estimate = state["prediction"]["predicted_next_arrival"]
+        self.assertEqual(datetime.fromisoformat(estimate.replace("Z", "+00:00")),
+                         self.now + timedelta(hours=46.5))
+        self.add(1.1)  # An earlier start for the same supply, entered out of order.
+        current = self.view()
+        self.assertEqual(current["ledger"], [original])
+        self.assertEqual(current["prediction"]["next_gap_hours"], 47)
+        self.assertEqual(current["ledger_summary"]["count"], 0)
+        self.assertEqual(self.post(datetime.now(timezone.utc)).status_code, 201)
+        self.assertEqual(self.view()["ledger_summary"]["count"], 1)
+
+    def test_forecast_after_undo_keeps_real_anchor_even_with_two_middle_times(self):
+        self.seed()
+        self.add(0.5)
+        rid = self.add(0.7)
+        with store.connect() as db:
+            store.moderate(db, self.lid, rid, True)
+        state = self.view()
+        saved = state["ledger"][0]
+        self.assertEqual(saved["based_on"], state["reports"][1]["actual_arrival"])
+        self.assertNotEqual(saved["based_on"], state["prediction"]["latest_arrival"])
+        self.assertEqual(saved["predicted_at"], state["prediction"]["predicted_next_arrival"])
+        self.add(0.4)
+        self.assertEqual(self.view()["ledger"][0], saved)
 
     def test_backdated_correction(self):
         self.seed()

@@ -167,7 +167,8 @@ class ComparisonTests(unittest.TestCase):
         self.assertAlmostEqual(result["resident_mae_hours"], 6, places=2)
 
     def test_late_or_revised_forecasts_do_not_score(self):
-        for hours, status in [(0.5, "late"), (24, "revised")]:
+        # The pending supply began one hour ago. A 50-minute gap starts a new one.
+        for hours, status in [(1/6, "late"), (24, "revised")]:
             with self.subTest(status=status):
                 self.lid = self.place()
                 self.path = f"/localities/{self.lid}"

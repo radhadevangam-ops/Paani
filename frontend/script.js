@@ -9,6 +9,7 @@ const form = $("report-form");
 const arrivalDate = $("arrival-date");
 const input = $("arrival-time");
 const historyMonth = $("history-month");
+const groupHistory = $("group-history");
 const requestedDemo = new URLSearchParams(location.search).get("demo") === "1";
 // Only the published static dashboard uses the separate API. Local copies stay local.
 const apiOrigin = location.origin === "https://radhadevangam-ops.github.io"
@@ -37,6 +38,8 @@ const scenarios = {
   recent: ["Recent gaps matter", "ఇటీవలి విరామాలు", [24, 24, 24, 24, 24, 32, 28]],
   uneven: ["Uneven gaps across days", "మారే సరఫరా సమయాలు", [6, 43, 5.75, 17]],
   overlap: ["Four reports, one arrival", "నాలుగు నివేదికలు, ఒకే సరఫరా", [0.2, 0.2, 0.2]],
+  homes: ["Three homes per supply", "ఒక్కో సరఫరాకు మూడు ఇళ్లు",
+    [10, 30, 1405, 5, 10, 1420, 10, 30].map((minutes) => minutes / 60)],
   empty: ["Start empty", "ఖాళీగా మొదలు", []],
 };
 let telugu = false;
@@ -93,6 +96,14 @@ const istClock = new Intl.DateTimeFormat("en-US", {
   hour12: true,
 });
 const clock = (value) => istClock.format(new Date(value));
+const istWithSeconds = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true,
+});
+// Two reports a minute apart can have a midpoint on the half-minute.
+const arrivalClock = (value) => {
+  const instant = new Date(value);
+  return (instant.getSeconds() ? istWithSeconds : istClock).format(instant);
+};
 const date = (value, year = false) => (telugu ? istTelugu : year ? istFull : istDate).format(new Date(value));
 const stamp = (value) => (value ? date(value) + " · " + clock(value) : "—");
 const localInput = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 16);
@@ -293,7 +304,7 @@ function seed(key) {
 function fill(gap) {
   let value;
   if (demo) {
-    const latest = state.reports[0]?.actual_arrival;
+    const latest = state.prediction.latest_arrival || state.reports[0]?.actual_arrival;
     value = latest ? localInput(Date.parse(latest) + gap * HOUR) : "2026-12-01T06:00";
     $("duration").value = 90;
   } else {
@@ -418,7 +429,9 @@ function drawEstimate(p) {
     !hidden && showRecent ? t("Recent gaps", "తాజా విరామాలు") : t("Estimated gap", "అంచనా వ్యవధి"),
   );
   set("gap", hidden ? "—" : showRecent ? span : gapText(p.next_gap_hours));
-  set("latest", p.latest_arrival ? stamp(p.latest_arrival) : t("No reports", "వివరాలు లేవు"));
+  set("latest", p.latest_arrival
+    ? date(p.latest_arrival) + " · " + arrivalClock(p.latest_arrival)
+    : t("No reports", "వివరాలు లేవు"));
   set("events", String(p.observations));
   $("prediction").classList.toggle("has-time", timed);
   $("progress").hidden = p.observations >= 2;
@@ -528,6 +541,11 @@ function drawEstimate(p) {
       );
     } else if (p.pattern_period) {
       set("range", pattern + t(". The next arrival can still vary.", ". వచ్చే సమయం మారవచ్చు."));
+    } else if (p.timing === "steady") {
+      set("range", t(
+        "Recent arrivals have been regular. The next time can still vary.",
+        "ఇటీవల నీరు క్రమంగా వచ్చింది. తదుపరి సమయం మారవచ్చు.",
+      ));
     } else {
       set(
         "range",
@@ -545,13 +563,33 @@ function row(id, cells) {
   $(id).append(tr);
   return tr;
 }
-function drawHistory(reports) {
-  set("count", reports.length);
+function drawGroupNote(p) {
+  const groups = p.arrival_groups;
+  const last = groups?.[groups.length - 1];
+  $("group-note").hidden = !last || last.report_count < 2;
+  if ($("group-note").hidden) return;
+  const span = arrivalClock(last.first) + " – " + arrivalClock(last.last);
+  const time = arrivalClock(last.actual_arrival);
+  set("group-description", t(
+    last.report_count + " reports for the last supply (" + span + "). PAANI used " + time + ".",
+    "చివరి సరఫరాకు " + last.report_count + " నివేదికలు (" + span + "). లెక్కకు తీసుకున్న సమయం " + time + ".",
+  ));
+}
+function drawHistory() {
+  const groups = state.prediction.arrival_groups || [];
+  const canGroup = groups.some((group) => group.report_count > 1);
+  groupHistory.hidden = !canGroup;
+  if (!canGroup) groupHistory.setAttribute("aria-pressed", "false");
+  const grouped = groupHistory.getAttribute("aria-pressed") === "true";
+  const reports = grouped ? [...groups].reverse() : state.reports;
+  set("count", state.reports.length);
+  set("history-quantity", grouped ? t("Reports", "నివేదికలు") : t("Duration", "వ్యవధి"));
   $("no-reports").hidden = Boolean(reports.length);
   $("arrivals-list").hidden = !reports.length;
   const selected = historyMonth.value;
   const months = new Set(reports.map((r) => localDay(Date.parse(r.actual_arrival)).slice(0, 7)));
-  $("history-filter").hidden = months.size < 2;
+  $("history-filter").hidden = !canGroup && months.size < 2;
+  $("month-label").hidden = historyMonth.hidden = months.size < 2;
   const formatter = new Intl.DateTimeFormat(t("en-IN", "te-IN"), {
     timeZone: "Asia/Kolkata", year: "numeric", month: "long",
   });
@@ -561,9 +599,9 @@ function drawHistory(reports) {
     historyMonth.add(new Option(label, month));
   }
   if (months.size > 1 && months.has(selected)) historyMonth.value = selected;
-  drawRows(reports);
+  drawRows(reports, grouped);
 }
-function drawRows(reports) {
+function drawRows(reports, grouped) {
   $("reports").replaceChildren();
   const month = historyMonth.value;
   let count = 0;
@@ -574,25 +612,35 @@ function drawRows(reports) {
     // Filtering changes only what is visible, never the gap across a month boundary.
     const tr = row("reports", [
       date(start, true),
-      clock(start),
-      minutes(r.duration_minutes),
+      arrivalClock(start),
+      grouped ? r.report_count : minutes(r.duration_minutes),
       i + 1 < reports.length
         ? gapText((start - Date.parse(reports[i + 1].actual_arrival)) / HOUR)
         : "—",
     ]);
     if (r.added_later) tr.cells[0].append(node("span", t("Added later", "తర్వాత నమోదు")));
   });
-  set("month-count", t(count + (count === 1 ? " report" : " reports"), count + " నివేదికలు"));
+  set("month-count", grouped
+    ? t(count + (count === 1 ? " arrival" : " arrivals"), count + " సరఫరాలు")
+    : t(count + (count === 1 ? " report" : " reports"), count + " నివేదికలు"));
   set(
     "history-note",
-    t(
+    grouped ? t(
+      "Each row is one supply. PAANI uses the middle reported time, averaging the middle pair if needed. Gaps are between supplies.",
+      "ఒక్కో వరుస ఒక్కో సరఫరా. నమోదైన సమయాల్లో మధ్య సమయాన్ని, మధ్యలో రెండుంటే వాటి సగటును వాడతాం. విరామం రెండు సరఫరాల మధ్య సమయం.",
+    ) : t(
       "Up to 250 recent reports. Gap is the time since the previous reported start. Nearby reports can count as one arrival.",
       "తాజా 250 నివేదికల వరకు చూపుతాం. విరామం అంటే గత నివేదికలోని ప్రారంభం నుంచి గడిచిన సమయం. దగ్గర సమయాల్లో వచ్చిన నివేదికలను ఒకే సరఫరాగా లెక్కించవచ్చు.",
     ),
   );
 }
 historyMonth.onchange = () => {
-  if (state) drawRows(state.reports);
+  if (state) drawHistory();
+};
+groupHistory.onclick = () => {
+  if (!state) return;
+  groupHistory.setAttribute("aria-pressed", String(groupHistory.getAttribute("aria-pressed") !== "true"));
+  drawHistory();
 };
 function stats(id, summary) {
   $(id).replaceChildren();
@@ -663,8 +711,8 @@ function drawLedger(data) {
     "saved-note",
     data.ledger.length
       ? t(
-          "Only forecasts issued before the reported arrival are scored. Totals include all eligible matches. The table shows the latest 25 forecasts.",
-          "నీరు రాకముందే వేసిన అంచనాలను మాత్రమే లెక్కిస్తాం. పట్టికలో తాజా 25 అంచనాలు, పైన అన్ని ఫలితాలు కనిపిస్తాయి.",
+          "More reports for one supply can change the live estimate. The original forecast stays here. Only forecasts made before the next arrival are scored. Totals cover all matches. The table shows the latest 25 forecasts.",
+          "ఒకే సరఫరాకు మరిన్ని నివేదికలు వస్తే తాజా అంచనా మారవచ్చు. మొదటి అంచనా ఇక్కడే ఉంటుంది. నీరు రాకముందే వేసిన అంచనాలను మాత్రమే లెక్కిస్తాం. పట్టికలో తాజా 25 అంచనాలు, పైన అన్ని ఫలితాలు కనిపిస్తాయి.",
         )
       : t(
           "No forecasts saved yet. After two arrivals, PAANI saves its next estimate if that time is still ahead.",
@@ -699,7 +747,8 @@ function render(data) {
   $("dashboard").classList.remove("opening");
   drawEstimate(data.prediction);
   comparison.draw();
-  drawHistory(data.reports);
+  drawGroupNote(data.prediction);
+  drawHistory();
   drawChecks(data.prediction);
   if (!demo) {
     drawLedger(data);
@@ -793,6 +842,7 @@ async function load(reset = true) {
     state = null;
     form.reset();
     historyMonth.value = "";
+    groupHistory.setAttribute("aria-pressed", "false");
     message();
     $("dashboard").hidden = true;
     $("detail").open = false;

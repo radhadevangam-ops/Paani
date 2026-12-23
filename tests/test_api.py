@@ -76,6 +76,12 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(len(data["reports"]), 4)
         self.assertEqual(data["prediction"]["reports_used"], 4)
         self.assertEqual(data["prediction"]["observations"], 1)
+        group = data["prediction"]["arrival_groups"][0]
+        self.assertEqual(group["report_count"], 4)
+        self.assertEqual(datetime.fromisoformat(group["actual_arrival"].replace("Z", "+00:00")),
+                         datetime(2026, 12, 1, 0, 46, tzinfo=timezone.utc))
+        self.assertEqual(group["first"], data["reports"][-1]["actual_arrival"])
+        self.assertEqual(group["last"], data["reports"][0]["actual_arrival"])
         self.assertIsNone(data["prediction"]["predicted_next_arrival"])
 
     def test_duplicate_instants_in_other_timezone(self):

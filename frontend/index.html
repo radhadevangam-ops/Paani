@@ -17,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.11.0" />
+    <link rel="icon" href="drop.svg?v=2.12.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.11.0" />
-    <link rel="stylesheet" href="style.css?v=2.11.0" />
-    <script src="comparison.js?v=2.11.0" defer></script>
-    <script src="script.js?v=2.11.0" defer></script>
-    <script src="access.js?v=2.11.0" defer></script>
-    <script src="alerts.js?v=2.11.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.12.0" />
+    <link rel="stylesheet" href="style.css?v=2.12.0" />
+    <script src="comparison.js?v=2.12.0" defer></script>
+    <script src="script.js?v=2.12.0" defer></script>
+    <script src="access.js?v=2.12.0" defer></script>
+    <script src="alerts.js?v=2.12.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.11.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.12.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -184,6 +184,10 @@
                 <svg><use href="#drop" /></svg><span data-te="నీరు వచ్చిన సార్లు">Arrivals</span
                 ><strong id="events"></strong>
               </div>
+            </div>
+            <div id="group-note" hidden>
+              <svg aria-hidden="true"><use href="#waves" /></svg>
+              <p id="group-description"></p>
             </div>
           </section>
           <section class="report">
@@ -279,7 +283,11 @@
             </div>
             <div id="arrivals-list" hidden>
               <div id="history-filter" class="line" hidden>
-                <label for="history-month" data-te="నెల">Month</label>
+                <button id="group-history" type="button" aria-pressed="false" aria-controls="reports" hidden>
+                  <svg aria-hidden="true"><use href="#waves" /></svg>
+                  <span data-te="సరఫరాల వారీగా">Group by arrival</span>
+                </button>
+                <label for="history-month" id="month-label" data-te="నెల">Month</label>
                 <select id="history-month"></select>
                 <span id="month-count" role="status"></span>
               </div>
@@ -289,7 +297,7 @@
                     <tr>
                       <th data-te="తేదీ">Date</th>
                       <th data-te="సమయం (IST)">Time (IST)</th>
-                      <th data-te="వ్యవధి">Duration</th>
+                      <th id="history-quantity">Duration</th>
                       <th data-te="విరామం">Gap</th>
                     </tr>
                   </thead>
@@ -386,11 +394,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png?v=2.11.0" width="225" height="225" alt="PAANI QR code" />
+        <img id="qr-image" src="PAANI-QR.png?v=2.12.0" width="225" height="225" alt="PAANI QR code" />
         <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png?v=2.11.0" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.12.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>
@@ -493,11 +501,17 @@
           </p>
         </div>
         <p
-          data-te="మొదటి సరఫరా ప్రారంభం నుంచి 15 నిమిషాల్లో మొదలైనవి ఒకే సరఫరాగా లెక్కిస్తాం. రెండు వ్యవధులు తెలిస్తే, గంటలోపు మొదలై ఎక్కువ వ్యవధిలో కనీసం 75% సమయం ఉమ్మడిగా ఉన్నవి కూడా కలుపుతాం. మొదటి అంచనాకు రెండు వేర్వేరు సరఫరాల సమాచారం కావాలి."
+          data-te="ఒకే నీటి సరఫరా వేర్వేరు ఇళ్లకు వేర్వేరు సమయాల్లో చేరొచ్చు. ఒకే సరఫరాకు నమోదైన సమయాలను క్రమంలో పెట్టి మధ్య సమయాన్ని తీసుకుంటాం. రెండు మధ్య సమయాలుంటే వాటి సగటు వాడతాం. ఉదాహరణకు ఉదయం 6:00, 6:10, 6:40 నమోదైతే 6:10 తీసుకుంటాం."
         >
-          Starts within 15 minutes of the first count as one arrival. If both durations are known,
-          we also group starts less than an hour apart when they overlap for at least 75% of the
-          longer supply. Two separate arrivals give a first estimate.
+          Water can reach homes at different times. PAANI sorts the times for each supply and uses the
+          middle one. For 6:00, 6:10 and 6:40 AM, that’s 6:10 AM. When there are two middle times,
+          PAANI uses their average.
+        </p>
+        <p data-te="మొదటి సమయం నుంచి 45 నిమిషాల్లో వచ్చిన నివేదికలను సాధారణంగా ఒకే సరఫరాగా లెక్కిస్తాం. మొదటి సరఫరా అప్పటికే ముగిసినట్లు తెలిస్తే వేరుగా లెక్కిస్తాం. 45 నిమిషాలు దాటినా గంటలోపు రెండు సరఫరాల వ్యవధుల్లో ఎక్కువ వ్యవధిలో కనీసం 75% సమయం ఉమ్మడిగా ఉంటే కలుపుతాం. మొదటి అంచనాకు రెండు వేర్వేరు సరఫరాల వివరాలు కావాలి.">
+          Starts within 45 minutes of the first usually count as one supply. A start after the first
+          supply has ended counts separately. Beyond 45 minutes, we only group starts less than an
+          hour apart if the overlap covers at least 75% of the longer supply. PAANI needs two separate
+          arrivals for its first estimate.
         </p>
         <p
           data-te="ఒకే క్రమం మూడు సార్లు పునరావృతమైతే దాన్ని గుర్తిస్తాం. 21 రోజులు వరుసగా రోజుకోసారి నీరు వస్తే, వారంలో ఒక్కో రోజు సమయాలను కూడా పరిశీలిస్తాం. క్రమం మారితే మళ్లీ ఇతర పద్ధతులను వాడతాం."

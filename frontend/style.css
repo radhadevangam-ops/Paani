@@ -417,7 +417,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.11.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.12.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;
@@ -561,6 +561,27 @@ footer {
   letter-spacing: -0.025em;
   font-weight: 700;
   line-height: 1.25;
+}
+#group-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px clamp(16px, 2.3vw, 34px);
+  font-size: .89rem;
+  line-height: 1.48;
+  color: #244d70;
+  background: #f1f9ff;
+  border-top: 1px solid var(--fine);
+}
+#group-note svg,
+#group-history svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+#group-note svg {
+  margin-top: 2px;
+  color: var(--blue);
 }
 .report {
   padding: 26px;
@@ -853,6 +874,20 @@ small {
   padding: 12px 26px;
   justify-content: flex-start;
   flex-wrap: wrap;
+}
+#group-history {
+  border: 1px solid #bdcfe2;
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: .9rem;
+}
+#group-history[aria-pressed="true"] {
+  color: white;
+  background: var(--navy);
+  border-color: var(--navy);
+}
+#group-history svg {
+  color: inherit;
 }
 #history-month {
   width: auto;

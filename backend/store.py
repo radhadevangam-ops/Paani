@@ -110,6 +110,9 @@ def issue(db, lid, prediction):
     when = prediction["predicted_next_arrival"]
     if when is None:
         return
+    # Keep a real report as the ledger reference. A median can fall between
+    # two reports and can move as neighbours enter more times for this supply.
+    anchor = prediction["arrival_groups"][-1]["first"]
     # Do not backdate forecasts created by entering old history.
     db.execute(
         """
@@ -120,7 +123,7 @@ def issue(db, lid, prediction):
     """,
         (
             lid,
-            prediction["latest_arrival"],
+            anchor,
             when,
             prediction["forecast_method"],
             prediction["prediction_window_start"],
@@ -159,10 +162,14 @@ def save_report(db, report):
         (lid,),
     ).fetchone()
     prediction = calculate(history(db, lid))
-    # Use the exact same grouping for the dashboard, ledger and resident comparison.
-    if pending and arrival >= pending["based_on"] and prediction["latest_arrival"] == pending["based_on"]:
+    # Recompute the live estimate, but never score a forecast against another
+    # account of its own supply. This also covers earlier starts reported later.
+    latest = prediction["arrival_groups"][-1]
+    in_latest = latest["first"] <= arrival <= latest["last"]
+    if (pending and in_latest
+            and latest["first"] <= pending["based_on"] <= latest["last"]):
         return row["id"]
-    if pending and arrival > pending["based_on"]:
+    if pending and in_latest and latest["first"] > pending["based_on"]:
         # A late entry for an event before issue cannot demonstrate predictive skill.
         status = "matched" if arrival > pending["issued_at"] else "late"
         db.execute(

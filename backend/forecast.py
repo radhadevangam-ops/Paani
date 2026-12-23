@@ -5,8 +5,9 @@ from itertools import pairwise
 from math import ceil
 from statistics import mean, median, pstdev
 
-GROUP = timedelta(minutes=15)
+GROUP = timedelta(minutes=45)
 OVERLAP_LIMIT = timedelta(hours=1)
+MIN_SIMILAR_GAP = timedelta(minutes=15)
 HALF_MINUTE = timedelta(seconds=30)
 MIN_CHECKS = 5
 METHODS = ("median", "mean", "last_interval", "recent_weighted")
@@ -65,26 +66,46 @@ def replay_summary(trials, errors):
 
 
 def same_supply(start, other, durations):
-    """Compare both reports to the first start only. Durations are optional minutes."""
+    """Use elapsed time, including across midnight. Never slide the start forward."""
     delay = other - start
+    first, second = durations.get(start), durations.get(other)
+    if first and delay >= timedelta(minutes=first):
+        return False
     if delay <= GROUP:
         return True
-    first, second = durations.get(start), durations.get(other)
     if delay >= OVERLAP_LIMIT or not first or not second:
         return False
-    # Use the longer duration to avoid merging a short, distinct supply into a long one.
+    # Just outside the usual window, require strong evidence of the same supply.
     overlap = min(first * 60 - delay.total_seconds(), second * 60)
     return overlap >= 0.75 * max(first, second) * 60
 
 
-def arrival_events(times, durations=None):
-    """Anchor each group at its first report, so a chain cannot grow without limit."""
+def arrival_groups(times, durations=None):
+    """Keep the original bounds for membership, and one median instant per supply."""
     durations = durations or {}
-    events = []
-    for time in sorted(times):
-        if not events or not same_supply(events[-1], time, durations):
-            events.append(time)
-    return events
+    groups = []
+    for time in sorted(set(times)):
+        if not groups or not same_supply(groups[-1][0], time, durations):
+            groups.append([])
+        groups[-1].append(time)
+
+    result = []
+    for starts in groups:
+        n = len(starts)
+        left, right = starts[(n - 1) // 2], starts[n // 2]
+        # The two middle instants can fall on opposite dates. Keep seconds for
+        # forecasting instead of rounding each supply to a clock minute.
+        result.append({
+            "actual_arrival": left + (right - left) / 2,
+            "first": starts[0],
+            "last": starts[-1],
+            "report_count": n,
+        })
+    return result
+
+
+def arrival_events(times, durations=None):
+    return [group["actual_arrival"] for group in arrival_groups(times, durations)]
 
 
 def weighted(values, decay):
@@ -161,7 +182,7 @@ def similar_start_gap(events):
     gap = median(aligned)
     # Require agreement around the median and a separate future event.
     support = sum(abs(value - gap) <= JITTER_HOURS for value in aligned)
-    if support * 2 < len(aligned) or gap <= GROUP.total_seconds() / 3600:
+    if support * 2 < len(aligned) or gap <= MIN_SIMILAR_GAP.total_seconds() / 3600:
         return None
     return gap
 
@@ -244,6 +265,9 @@ def timing(gaps, errors, period, radius):
     if len(errors) < MIN_CHECKS:
         return "provisional"
     if not radius:
+        # Consistent supplies deserve a clock estimate, not a zero-width window.
+        if not irregular and max(errors[-MIN_CHECKS:]) < 0.5:
+            return "steady"
         return "date_only"
     if radius >= min(6, typical * 0.25):
         return "broad"
@@ -252,12 +276,14 @@ def timing(gaps, errors, period, radius):
 
 def forecast(times, durations=None):
     times = list(times)
-    events = arrival_events(times, durations)
+    groups = arrival_groups(times, durations)
+    events = [group["actual_arrival"] for group in groups]
     result = {
         "timing": "waiting",
         "pattern_period": None,
         "observations": len(events),
         "reports_used": len(times),
+        "arrival_groups": groups,
         "latest_arrival": events[-1] if events else None,
         "predicted_next_arrival": None,
         "prediction_window_start": None,

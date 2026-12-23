@@ -1,7 +1,7 @@
 "use strict";
 const root = new URL(self.registration.scope);
 const asset = (file) => new URL(file, root).href;
-const version = "2.11.0";
+const version = "2.12.0";
 const cacheName = "paani-layout-" + version;
 const html = asset("index.html");
 // Only the legacy /app/ host can sleep. Pages already serves these files independently.

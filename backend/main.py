@@ -20,7 +20,7 @@ from .forecast import IST
 from .guard import PublicGuard, ResidentCors
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.11.0")
+app = FastAPI(title="PAANI", version="2.12.0")
 app.add_middleware(PublicGuard)
 app.add_middleware(ResidentCors)
 app.include_router(visits.router)

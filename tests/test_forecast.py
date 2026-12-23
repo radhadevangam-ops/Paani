@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
-from backend.forecast import arrival_events, candidates, error_radius, forecast
+from backend.forecast import arrival_events, arrival_groups, candidates, error_radius, forecast
 
 START = datetime(2026, 12, 1, 6, tzinfo=timezone(timedelta(hours=5, minutes=30)))
 
@@ -22,24 +22,74 @@ class ForecastTests(TestCase):
         self.assertEqual(data["next_gap_hours"], 49)
         self.assertEqual(data["backtest_count"], 0)
 
-    def test_anchored_grouping(self):
-        arrivals = [START + timedelta(minutes=i) for i in (30, 0, 1, 15, 0)]
-        self.assertEqual(arrival_events(arrivals), [START, arrivals[0]])
+    def test_anchored_grouping_keeps_chains_bounded_and_ignores_duplicates(self):
+        arrivals = [START + timedelta(minutes=i) for i in (60, 0, 1, 45, 0)]
+        self.assertEqual(arrival_events(arrivals), [arrivals[2], arrivals[0]])
+        self.assertEqual(arrival_groups(arrivals)[0]["report_count"], 3)
+
+    def test_two_reports_use_the_midpoint_even_across_midnight(self):
+        before = START.replace(hour=23, minute=55)
+        after = before + timedelta(minutes=15)
+        middle = before + timedelta(minutes=7, seconds=30)
+        p = forecast([after.astimezone(timezone.utc), before])
+        self.assertEqual(p["arrival_groups"], [
+            {"first": before, "last": after, "report_count": 2, "actual_arrival": middle},
+        ])
+        self.assertEqual(p["latest_arrival"], middle)
+        self.assertIsNone(p["predicted_next_arrival"])
+
+    def test_one_supply_reported_by_four_homes_without_durations(self):
+        starts = [START + timedelta(minutes=m) for m in (35, 39, 50, 66)]
+        self.assertEqual(arrival_events(reversed(starts)), [START + timedelta(minutes=44, seconds=30)])
+
+    def test_median_counters_outliers_and_full_groups_get_one_vote(self):
+        reports = [START + timedelta(days=d, minutes=m)
+                   for d, minutes in enumerate(((10,), (0, 10, 40), (1, 4, 10, 12, 45)))
+                   for m in minutes]
+        p = forecast(reversed(reports))
+        self.assertEqual((p["reports_used"], p["observations"]), (9, 3))
+        self.assertEqual(p["next_gap_hours"], 24)
+        self.assertEqual(p["predicted_next_arrival"], START + timedelta(days=3, minutes=10))
+        self.assertEqual(p["backtest_count"], 0)
+
+    def test_morning_and_evening_are_never_averaged_into_noon(self):
+        reports = [START + timedelta(days=d, hours=h, minutes=m)
+                   for d in range(5) for h in (0, 12) for m in (0, 10, 35)]
+        p = forecast(reports)
+        self.assertEqual((p["observations"], p["backtest_count"]), (10, 7))
+        self.assertEqual(p["timing"], "steady")
+        self.assertIsNone(p["prediction_window_start"])
+        self.assertEqual(p["predicted_next_arrival"], START + timedelta(days=5, minutes=10))
+
+    def test_grouped_arrivals_also_drive_replay_without_leaking_next_time(self):
+        first = [START + timedelta(days=d, minutes=m)
+                 for d in range(3) for m in (0, 10, 40)]
+        forecast_before = forecast(first)
+        for extra in ((0, 10, 40), (10, 30, 35)):
+            outcome = [START + timedelta(days=3, minutes=m) for m in extra]
+            trial = forecast(first + outcome)["trials"][0]
+            self.assertEqual(trial["predicted_hours"], forecast_before["next_gap_hours"])
+            self.assertEqual(trial["error_hours"], round((extra[1] - 10) / 60, 3))
 
     def test_overlap_is_anchored_and_requires_both_durations(self):
-        arrivals = [START + timedelta(minutes=i) for i in (0, 30, 60)]
-        durations = dict.fromkeys(arrivals, 180)
+        arrivals = [START + timedelta(minutes=i) for i in (0, 50, 60)]
+        durations = dict.fromkeys(arrivals, 240)
         # The second report must never extend the hour starting at the first.
-        self.assertEqual(arrival_events(arrivals[::-1], durations), [START, arrivals[2]])
-        self.assertEqual(arrival_events(arrivals[:2], {START: 180}), arrivals[:2])
-        self.assertEqual(arrival_events(arrivals[:2], {arrivals[1]: 180}), arrivals[:2])
+        self.assertEqual(arrival_events(arrivals[::-1], durations),
+                         [START + timedelta(minutes=25), arrivals[2]])
+        self.assertEqual(arrival_events(arrivals[:2], {START: 240}), arrivals[:2])
+        self.assertEqual(arrival_events(arrivals[:2], {arrivals[1]: 240}), arrivals[:2])
 
     def test_short_or_lightly_overlapping_reports_stay_distinct(self):
-        later = START + timedelta(minutes=30)
+        later = START + timedelta(minutes=48)
         for first, second in [(180, 30), (30, 180), (90, 90), (30, 30)]:
             self.assertEqual(arrival_events([START, later], {START: first, later: second}),
                              [START, later])
-        self.assertEqual(arrival_events([START, later], {START: 120, later: 120}), [START])
+        self.assertEqual(arrival_events([START, later], {START: 192, later: 192}),
+                         [START + timedelta(minutes=24)])
+        for delay in (10, 30, 45):
+            later = START + timedelta(minutes=delay)
+            self.assertEqual(arrival_events([START, later], {START: 10}), [START, later])
 
     def test_long_gap_changes_methods(self):
         options = candidates([24, 24, 48])
