@@ -100,6 +100,41 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(previous["status"], "late")
         self.assertIsNone(previous["error_hours"])
 
+    def test_old_arrivals_inform_forecast_but_keep_real_submission_times(self):
+        # Submit the three starts out of order, across an IST month boundary.
+        day = datetime(self.now.year - 1, 11, 29, 0, 10,
+                       tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        dates = [day + timedelta(days=i) for i in range(3)]
+        with patch("backend.alerts.notify_arrival") as notify:
+            for i in (2, 0, 1):
+                result = self.post(dates[i])
+                self.assertEqual(result.status_code, 201, result.text)
+            notify.assert_not_called()
+        history = self.view()
+        self.assertEqual(
+            [datetime.fromisoformat(row["actual_arrival"].replace("Z", "+00:00"))
+             for row in history["reports"]], list(reversed(dates)),
+        )
+        self.assertTrue(all(row["added_later"] for row in history["reports"]))
+        self.assertEqual(history["prediction"]["observations"], 3)
+        self.assertEqual(history["prediction"]["next_gap_hours"], 24)
+        self.assertEqual(history["ledger"], [])
+        self.assertEqual(history["ledger_summary"]["count"], 0)
+        self.assertEqual(self.post(dates[0].astimezone(timezone.utc)).status_code, 409)
+        receipt = result.json()
+        with store.connect() as db:
+            stored = db.execute(
+                "SELECT actual_arrival, received_at FROM public.reports WHERE id=%s",
+                (receipt["report_id"],)
+            ).fetchone()
+        self.assertEqual(stored["actual_arrival"], dates[1])
+        self.assertGreaterEqual(stored["received_at"], self.now)
+        undo = client.post(f'/reports/{receipt["report_id"]}/undo', json={
+            "locality_id": self.lid, "undo_token": receipt["undo_token"],
+        })
+        self.assertEqual(undo.status_code, 200)
+        self.assertEqual(len(self.view()["reports"]), 2)
+
     def test_nearby_reports_keep_pending(self):
         self.seed()
         original = self.view()["ledger"][0]

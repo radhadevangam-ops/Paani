@@ -33,7 +33,9 @@ def check_locality(db, lid, *, lock=False):
 def history(db, lid, source="resident", *, include_excluded=False):
     return db.execute(
         """
-        SELECT id, actual_arrival, duration_minutes, source, excluded
+        SELECT id, actual_arrival, duration_minutes, source, excluded,
+               (received_at AT TIME ZONE 'Asia/Kolkata')::date >
+               (actual_arrival AT TIME ZONE 'Asia/Kolkata')::date AS added_later
         FROM public.reports WHERE locality_id = %s AND source = %s
         AND (NOT excluded OR %s)
         ORDER BY actual_arrival DESC, id DESC LIMIT 250

@@ -417,7 +417,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.10.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.11.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;
@@ -582,7 +582,7 @@ footer {
   flex: 1;
   display: flex;
   flex-direction: column;
-  margin-top: 14px;
+  margin-top: 10px;
 }
 .line {
   gap: 12px;
@@ -594,41 +594,77 @@ label,
 }
 #now {
   font-size: 0.875rem;
-  min-height: 33px;
+  min-height: 40px;
+  gap: 5px;
+  color: #14598b;
+}
+#now svg {
+  width: 16px;
+  height: 16px;
 }
 .line label {
   margin: 5px 0;
 }
-.duration {
-  margin: 16px 0 7px;
+.date-picker,
+.timings {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
 }
-#optional,
-.units span {
-  color: var(--muted);
-  font-weight: 400;
+.date-picker {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
 }
-.units {
-  position: relative;
-  margin-bottom: 22px;
+.date-picker button {
+  border: 1px solid #c8e2f4;
+  background: #eff8ff;
+  color: var(--blue);
+  border-radius: 11px;
+  min-height: 46px;
+}
+.date-picker button:hover:enabled {
+  background: var(--glacier);
+}
+.date-picker button:disabled {
+  background: var(--paper);
+  color: #6b8091;
+  cursor: default;
+}
+#prev-day svg {
+  transform: rotate(180deg);
+}
+.timings {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  margin: 14px 0 7px;
+  gap: 12px;
+}
+.timings label {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+#report-form input {
+  padding: 9px 10px;
+  font-size: 1rem;
+  min-height: 46px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+#report-form input::-webkit-date-and-time-value {
+  text-align: left;
+}
+#arrival-date::-webkit-calendar-picker-indicator,
+#arrival-time::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  margin: 0;
 }
 .hint {
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   color: var(--muted);
-  margin: -14px 0 19px;
+  margin-bottom: 16px;
 }
-.units span {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 0.94rem;
-  pointer-events: none;
-}
-.units input {
-  padding-right: 100px;
-  appearance: textfield;
-}
-.units input::-webkit-inner-spin-button {
+#duration::-webkit-inner-spin-button {
   appearance: none;
 }
 .primary {
@@ -666,7 +702,7 @@ label,
 }
 .helpers {
   gap: 10px;
-  margin: -8px 0 14px;
+  margin: 6px 0 14px;
 }
 .helpers button {
   color: var(--navy);
@@ -812,6 +848,31 @@ small {
 .tablewrap {
   overflow: auto;
   max-height: 370px;
+}
+#history-filter {
+  padding: 12px 26px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+#history-month {
+  width: auto;
+  min-height: 42px;
+  font-size: 1rem;
+}
+#month-count {
+  margin-left: auto;
+  font-size: .86rem;
+  color: var(--muted);
+}
+#reports td span {
+  display: block;
+  color: var(--muted);
+  font-size: .77rem;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+#reports tr:hover {
+  background: #f6fbff;
 }
 table {
   width: 100%;
@@ -1100,23 +1161,12 @@ html:lang(te) .hero {
   }
   #report-form {
     display: grid;
-    grid-template-columns: 1.5fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px 14px;
   }
-  #report-form .line {
-    grid-area: 1/1;
-  }
-  #arrival-time {
-    grid-area: 2/1;
-  }
-  .duration {
+  .timings {
     margin: 0;
-    align-self: center;
-    grid-area: 1/2;
-  }
-  .units {
-    grid-area: 2/2;
-    margin: 0;
+    align-self: end;
   }
   .helpers,
   .hint,
@@ -1126,6 +1176,7 @@ html:lang(te) .hero {
   }
   .hint {
     margin: 0;
+    text-align: right;
   }
   .helpers,
   #save {
@@ -1297,12 +1348,13 @@ html:lang(te) .hero {
     gap: 0;
     margin-top: 10px;
   }
-  .duration {
-    align-self: auto;
-    margin: 13px 0 6px;
+  .timings {
+    align-self: stretch;
+    margin: 12px 0 7px;
   }
-  .units {
-    margin-bottom: 8px;
+  .hint {
+    text-align: left;
+    margin-bottom: 6px;
   }
   .log {
     margin-top: 16px;
@@ -1329,6 +1381,17 @@ html:lang(te) .hero {
   #arrivals td {
     padding: 10px 7px;
     line-height: 1.35;
+  }
+  #history-filter {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  #history-filter label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #history-month {
+    max-width: 100%;
   }
   .caption,
   summary,
@@ -1360,6 +1423,23 @@ html:lang(te) .hero {
   }
 }
 @media (max-width: 380px) {
+  .report {
+    padding-inline: 15px;
+  }
+  .timings {
+    gap: 8px;
+    grid-template-columns: minmax(133px, 1.2fr) minmax(0, 1fr);
+  }
+  .timings label {
+    font-size: .84rem;
+  }
+  #report-form input {
+    padding-inline: 7px;
+  }
+  #arrivals th, #arrivals td {
+    font-size: .81rem;
+    padding-inline: 5px;
+  }
   .navlinks #guide span {
     display: none;
   }

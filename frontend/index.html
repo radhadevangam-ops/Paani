@@ -17,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.10.0" />
+    <link rel="icon" href="drop.svg?v=2.11.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.10.0" />
-    <link rel="stylesheet" href="style.css?v=2.10.0" />
-    <script src="comparison.js?v=2.10.0" defer></script>
-    <script src="script.js?v=2.10.0" defer></script>
-    <script src="access.js?v=2.10.0" defer></script>
-    <script src="alerts.js?v=2.10.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.11.0" />
+    <link rel="stylesheet" href="style.css?v=2.11.0" />
+    <script src="comparison.js?v=2.11.0" defer></script>
+    <script src="script.js?v=2.11.0" defer></script>
+    <script src="access.js?v=2.11.0" defer></script>
+    <script src="alerts.js?v=2.11.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -50,6 +50,7 @@
         <circle cx="12" cy="12" r="9.3" />
         <path d="M12 6v6l3.5 2" />
       </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
       <symbol id="history" viewBox="0 0 24 24">
         <path d="M3 5v5h5M3.3 10A9 9 0 1 1 5 18M12 7v5l3 2" />
       </symbol>
@@ -89,7 +90,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.10.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.11.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -191,29 +192,37 @@
             </h2>
             <p class="sub" id="form-note"></p>
             <form id="report-form">
-              <div class="line">
-                <label for="arrival-time" data-te="నీరు వచ్చిన సమయం (IST)">Arrival time (IST)</label
-                ><button id="now" type="button" data-te="ఇప్పుడే">Use now</button>
+              <div class="arrival-day">
+                <div class="line">
+                  <label for="arrival-date" data-te="నీరు వచ్చిన తేదీ">Arrival date</label>
+                  <button id="now" type="button">
+                    <svg aria-hidden="true"><use href="#clock" /></svg>
+                    <span data-te="ఇప్పుడే">Use now</span>
+                  </button>
+                </div>
+                <div class="date-picker">
+                  <button type="button" id="prev-day" aria-label="Previous day">
+                    <svg aria-hidden="true"><use href="#arrow" /></svg>
+                  </button>
+                  <input type="date" id="arrival-date" min="2000-01-01" required />
+                  <button type="button" id="next-day" aria-label="Next day" disabled>
+                    <svg aria-hidden="true"><use href="#arrow" /></svg>
+                  </button>
+                </div>
               </div>
-              <input type="datetime-local" id="arrival-time" required />
-              <label class="duration" for="duration"
-                ><span data-te="ఎంతసేపు వచ్చింది?">Duration</span>
-                <span id="optional" data-te="(ఐచ్ఛికం)">(optional)</span></label
-              >
-              <div class="units">
-                <input
-                  id="duration"
-                  aria-describedby="duration-hint"
-                  type="number"
-                  inputmode="numeric"
-                  min="1"
-                  max="1440"
-                  step="1"
-                  placeholder="e.g. 30"
-                /><span data-te="నిమిషాలు">minutes</span>
+              <div class="timings">
+                <label for="arrival-time">
+                  <span data-te="సమయం (IST)">Time (IST)</span>
+                  <input type="time" id="arrival-time" required />
+                </label>
+                <label for="duration">
+                  <span data-te="వ్యవధి (నిమి.)">Duration (min)</span>
+                  <input id="duration" aria-describedby="duration-hint" type="number"
+                    inputmode="numeric" min="1" max="1440" step="1" placeholder="e.g. 30" />
+                </label>
               </div>
-              <p class="hint" id="duration-hint" data-te="నీరు ఇంకా వస్తుంటే ఖాళీగా ఉంచండి.">
-                Leave blank if the water is still running.
+              <p class="hint" id="duration-hint" data-te="వ్యవధి తెలియకపోయినా, ఇంకా నీరు వస్తున్నా ఖాళీగా ఉంచండి.">
+                Leave duration blank if unknown or if water is still running.
               </p>
               <div class="helpers" id="helpers" hidden>
                 <button type="button" data-gap="24">+24 h</button
@@ -269,6 +278,11 @@
               <p id="first"></p>
             </div>
             <div id="arrivals-list" hidden>
+              <div id="history-filter" class="line" hidden>
+                <label for="history-month" data-te="నెల">Month</label>
+                <select id="history-month"></select>
+                <span id="month-count" role="status"></span>
+              </div>
               <div class="tablewrap">
                 <table>
                   <thead>
@@ -276,7 +290,7 @@
                       <th data-te="తేదీ">Date</th>
                       <th data-te="సమయం (IST)">Time (IST)</th>
                       <th data-te="వ్యవధి">Duration</th>
-                      <th data-te="గత నివేదిక నుంచి">Gap since last report</th>
+                      <th data-te="విరామం">Gap</th>
                     </tr>
                   </thead>
                   <tbody id="reports"></tbody>
@@ -372,11 +386,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png?v=2.10.0" width="225" height="225" alt="PAANI QR code" />
+        <img id="qr-image" src="PAANI-QR.png?v=2.11.0" width="225" height="225" alt="PAANI QR code" />
         <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png?v=2.10.0" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.11.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>
@@ -437,6 +451,9 @@
     <dialog id="confirm" aria-labelledby="confirm-title">
       <h2 id="confirm-title" data-te="నివేదికను అందరికీ చూపించాలా?">Share this report?</h2>
       <strong id="confirm-value"></strong>
+      <p id="earlier-note" data-te="ఈ వివరాలు నీరు వచ్చిన తేదీ కింద నమోదవుతాయి. అలర్ట్ వెళ్లదు." hidden>
+        We’ll save the original arrival date. No water alert will be sent.
+      </p>
       <p
         data-te="మీ ప్రాంతంలో నీరు రావడం మీరు స్వయంగా గమనించి ఉంటేనే నమోదు చేయండి. సమయం, వ్యవధి అందరికీ కనిపిస్తాయి. పది నిమిషాల్లో ఈ ట్యాబ్‌లో నివేదికను రద్దు చేయవచ్చు."
       >

@@ -6,7 +6,9 @@ const set = (id, value) => {
 const node = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 const select = $("locality-select");
 const form = $("report-form");
+const arrivalDate = $("arrival-date");
 const input = $("arrival-time");
+const historyMonth = $("history-month");
 const requestedDemo = new URLSearchParams(location.search).get("demo") === "1";
 // Only the published static dashboard uses the separate API. Local copies stay local.
 const apiOrigin = location.origin === "https://radhadevangam-ops.github.io"
@@ -14,7 +16,7 @@ const apiOrigin = location.origin === "https://radhadevangam-ops.github.io"
 if (apiOrigin) $("admin").href = apiOrigin + "/app/admin.html";
 const opening = () => $("dashboard").classList.contains("opening");
 const HOUR = 3600000;
-const WEEK = 7 * 24 * HOUR;
+const DAY = 24 * HOUR;
 const demoKey = "paani-demo-v2";
 const receiptsKey = "paani-receipts-v1";
 const scenarios = {
@@ -94,6 +96,7 @@ const clock = (value) => istClock.format(new Date(value));
 const date = (value, year = false) => (telugu ? istTelugu : year ? istFull : istDate).format(new Date(value));
 const stamp = (value) => (value ? date(value) + " · " + clock(value) : "—");
 const localInput = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 16);
+const localDay = (ms) => localInput(ms).slice(0, 10);
 const hours = (x) =>
   x == null ? "—" : x > 0 && x < 0.01 ? t("< 1 min", "< 1 నిమి") : Number(x.toFixed(2)) + t(" h", " గం.");
 const minutes = (n) => (n == null ? "—" : n + t(" min", " నిమి."));
@@ -142,6 +145,8 @@ function setLabels() {
   set("language", t("తెలుగు", "English"));
   $("language").lang = t("te", "en");
   $("duration").placeholder = t("e.g. 30", "ఉదా. 30");
+  $("prev-day").setAttribute("aria-label", t("Previous day", "ముందు రోజు"));
+  $("next-day").setAttribute("aria-label", t("Next day", "తరువాతి రోజు"));
   $("guide").setAttribute("aria-label", t("How it works", "ఇది ఎలా పనిచేస్తుంది"));
   $("dismiss").setAttribute("aria-label", t("Close", "మూసివేయండి"));
   document
@@ -168,12 +173,7 @@ function setLabels() {
     "submit-label",
     demo ? t("Add simulated report", "నమూనా చేర్చండి") : t("Submit report", "నివేదిక పంపండి"),
   );
-  set(
-    "form-note",
-    demo
-      ? t("Test reports stay out of public history.", "నమూనాలు ప్రజల నివేదికల్లో చేరవు.")
-      : t("When did water start flowing in your area?", "మీ ప్రాంతంలో నీరు ఎప్పుడు రావడం మొదలైంది?"),
-  );
+  bounds();
   set(
     "first",
     demo
@@ -291,20 +291,45 @@ function seed(key) {
   }));
 }
 function fill(gap) {
+  let value;
   if (demo) {
     const latest = state.reports[0]?.actual_arrival;
-    input.value = latest ? localInput(Date.parse(latest) + gap * HOUR) : "2026-12-01T06:00";
+    value = latest ? localInput(Date.parse(latest) + gap * HOUR) : "2026-12-01T06:00";
     $("duration").value = 90;
   } else {
-    bounds();
     autoTime = true;
-    input.value = localInput(Date.now());
+    value = localInput(Date.now());
   }
+  [arrivalDate.value, input.value] = value.split("T");
+  bounds();
 }
 function bounds() {
-  if (demo) return;
-  input.min = localInput(Date.now() - WEEK + 59999);
-  input.max = localInput(Date.now());
+  const [today, now] = localInput(Date.now()).split("T");
+  const day = arrivalDate.value;
+  arrivalDate.max = demo ? "2100-12-31" : today;
+  // Only today's clock is capped at the current IST minute.
+  input.max = !demo && day === today ? now : "23:59";
+  const locked = arrivalDate.disabled || !day;
+  $("prev-day").disabled = locked || day <= arrivalDate.min;
+  $("next-day").disabled = locked || day >= arrivalDate.max;
+  set("form-note", demo
+    ? t("Test reports stay out of public history.", "నమూనాలు ప్రజల నివేదికల్లో చేరవు.")
+    : day && day >= arrivalDate.min && day < today
+      ? t("Earlier arrival · ", "గత సరఫరా · ") + date(day + "T00:00:00+05:30", true)
+      : t("Enter today’s arrival or choose an earlier date.", "ఈ రోజు లేదా గతంలో నీరు వచ్చిన తేదీని ఎంచుకోండి."));
+}
+function dayChanged() {
+  // A time filled automatically for today is not evidence of a past arrival.
+  if (!demo && autoTime && arrivalDate.value !== localDay(Date.now())) input.value = "";
+  autoTime = false;
+  bounds();
+  message();
+}
+function shiftDay(step) {
+  if (!arrivalDate.value || arrivalDate.disabled) return;
+  // A native date control represents a calendar date at UTC midnight.
+  arrivalDate.valueAsNumber += step * DAY;
+  dayChanged();
 }
 function message(value = "", error = false) {
   set("report-message", value);
@@ -327,8 +352,9 @@ function lock(on) {
     el.disabled = on;
   $("lang").disabled = on && !opening();
   if (opening() && !demo) {
-    input.disabled = $("duration").disabled = $("now").disabled = false;
+    arrivalDate.disabled = input.disabled = $("duration").disabled = $("now").disabled = false;
   }
+  bounds();
   $("save").disabled = on || !state;
   $("dashboard").setAttribute("aria-busy", String(on));
 }
@@ -517,30 +543,57 @@ function row(id, cells) {
   const tr = document.createElement("tr");
   for (const cell of cells) tr.append(node("td", cell));
   $(id).append(tr);
+  return tr;
 }
 function drawHistory(reports) {
   set("count", reports.length);
-  $("reports").replaceChildren();
   $("no-reports").hidden = Boolean(reports.length);
   $("arrivals-list").hidden = !reports.length;
-  reports.forEach((r, i) =>
-    row("reports", [
-      date(r.actual_arrival, true),
-      clock(r.actual_arrival),
+  const selected = historyMonth.value;
+  const months = new Set(reports.map((r) => localDay(Date.parse(r.actual_arrival)).slice(0, 7)));
+  $("history-filter").hidden = months.size < 2;
+  const formatter = new Intl.DateTimeFormat(t("en-IN", "te-IN"), {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "long",
+  });
+  historyMonth.replaceChildren(new Option(t("All months", "అన్ని నెలలు"), ""));
+  for (const month of months) {
+    const label = formatter.format(new Date(month + "-01T00:00:00+05:30"));
+    historyMonth.add(new Option(label, month));
+  }
+  if (months.size > 1 && months.has(selected)) historyMonth.value = selected;
+  drawRows(reports);
+}
+function drawRows(reports) {
+  $("reports").replaceChildren();
+  const month = historyMonth.value;
+  let count = 0;
+  reports.forEach((r, i) => {
+    const start = Date.parse(r.actual_arrival);
+    if (month && !localDay(start).startsWith(month)) return;
+    count++;
+    // Filtering changes only what is visible, never the gap across a month boundary.
+    const tr = row("reports", [
+      date(start, true),
+      clock(start),
       minutes(r.duration_minutes),
       i + 1 < reports.length
-        ? hours((Date.parse(r.actual_arrival) - Date.parse(reports[i + 1].actual_arrival)) / HOUR)
+        ? gapText((start - Date.parse(reports[i + 1].actual_arrival)) / HOUR)
         : "—",
-    ]),
-  );
+    ]);
+    if (r.added_later) tr.cells[0].append(node("span", t("Added later", "తర్వాత నమోదు")));
+  });
+  set("month-count", t(count + (count === 1 ? " report" : " reports"), count + " నివేదికలు"));
   set(
     "history-note",
     t(
-      "Showing up to 250 reports. Nearby starts and heavily overlapping supplies can count as one arrival. See How it works.",
-      "తాజా 250 నివేదికల వరకు ఇక్కడ కనిపిస్తాయి. దగ్గర సమయాల్లో మొదలైనవి, దాదాపు ఒకే సమయంలో కొనసాగినవి ఒకే సరఫరాగా లెక్కించవచ్చు.",
+      "Up to 250 recent reports. Gap is the time since the previous reported start. Nearby reports can count as one arrival.",
+      "తాజా 250 నివేదికల వరకు చూపుతాం. విరామం అంటే గత నివేదికలోని ప్రారంభం నుంచి గడిచిన సమయం. దగ్గర సమయాల్లో వచ్చిన నివేదికలను ఒకే సరఫరాగా లెక్కించవచ్చు.",
     ),
   );
 }
+historyMonth.onchange = () => {
+  if (state) drawRows(state.reports);
+};
 function stats(id, summary) {
   $(id).replaceChildren();
   if (!summary?.count) return;
@@ -739,6 +792,7 @@ async function load(reset = true) {
   if (reset) {
     state = null;
     form.reset();
+    historyMonth.value = "";
     message();
     $("dashboard").hidden = true;
     $("detail").open = false;
@@ -765,7 +819,7 @@ async function init() {
   $("notice").hidden = true;
   $("practice").hidden = demo;
   $("access").hidden = demo;
-  if (!demo && autoTime && !input.value) fill();
+  if (!demo && autoTime && !arrivalDate.value) fill();
   slowStart = false;
   setLabels();
   const reminder = setTimeout(() => {
@@ -783,7 +837,6 @@ async function init() {
       .setAttribute("href", demo ? "#flask" : "#pin");
     $("helpers").hidden = !demo;
     $("duration").required = demo;
-    $("optional").hidden = demo;
     $("duration-hint").hidden = demo;
     $("now").hidden = demo;
     $("tab-saved").hidden = demo;
@@ -896,8 +949,18 @@ async function submit(entry) {
       if (receipt.undo_token)
         receipts.unshift({ ...receipt, until: start + 600000, time: entry.actual_arrival });
       form.reset();
-      fill();
-      await afterWrite(t("Report saved.", "నివేదిక నమోదైంది."));
+      const saved = Date.parse(entry.actual_arrival);
+      const earlier = localDay(saved) < localDay(Date.now());
+      if (earlier) {
+        // Keep the calendar open on the right month for the next entry.
+        autoTime = false;
+        arrivalDate.value = localDay(saved);
+        bounds();
+      } else fill();
+      historyMonth.value = "";
+      await afterWrite(earlier
+        ? t("Saved for " + date(saved, true) + ".", date(saved, true) + " వివరాలు నమోదయ్యాయి.")
+        : t("Report saved.", "నివేదిక నమోదైంది."));
     }
   } catch (err) {
     message(err.message, true);
@@ -908,12 +971,12 @@ async function submit(entry) {
 form.onsubmit = (event) => {
   event.preventDefault();
   if (busy || !state || !select.value) return;
-  const ms = Date.parse(input.value + "+05:30");
-  if (!Number.isFinite(ms) || (!demo && (ms > Date.now() || ms < Date.now() - WEEK))) {
+  const ms = Date.parse(arrivalDate.value + "T" + input.value + "+05:30");
+  if (!Number.isFinite(ms) || (!demo && ms > Date.now())) {
     message(
       t(
-        "Choose a past arrival within the last seven days.",
-        "గత ఏడు రోజుల్లో నీరు వచ్చిన సమయాన్ని ఎంచుకోండి.",
+        "Choose a date and time when water has already arrived.",
+        "నీరు ఇప్పటికే వచ్చిన తేదీ, సమయాన్ని ఎంచుకోండి.",
       ),
       true,
     );
@@ -952,6 +1015,7 @@ form.onsubmit = (event) => {
       (entry.duration_minutes ? " · " + minutes(entry.duration_minutes) : ""),
   );
   $("notify-warning").hidden = Boolean(entry.duration_minutes) || Date.now() - ms >= 15 * 60000;
+  $("earlier-note").hidden = !($("notify-warning").hidden && arrivalDate.value < localDay(Date.now()));
   $("confirm").showModal();
 };
 $("publish").onclick = () => {
@@ -965,11 +1029,19 @@ $("cancel").onclick = () => $("confirm").close();
 $("confirm").onclose = () => {
   pending = null;
 };
-$("now").onclick = () => fill();
-input.onfocus = bounds;
-input.oninput = () => {
-  autoTime = false;
+$("now").onclick = () => {
+  fill();
+  message();
 };
+$("prev-day").onclick = () => shiftDay(-1);
+$("next-day").onclick = () => shiftDay(1);
+arrivalDate.onfocus = input.onfocus = bounds;
+arrivalDate.oninput = arrivalDate.onchange = dayChanged;
+input.oninput = input.onchange = () => {
+  autoTime = false;
+  message();
+};
+$("duration").oninput = () => message();
 select.onchange = () => load();
 $("reset-demo").onclick = () => load();
 document.querySelectorAll("[data-gap]").forEach((btn) => (btn.onclick = () => fill(Number(btn.dataset.gap))));
@@ -1004,8 +1076,8 @@ $("privacy").onclick = () => about(true);
 $("dismiss").onclick = () => $("about").close();
 function tick() {
   if (demo || !state || busy || document.hidden || $("confirm").open || $("estimate-dialog").open) return;
-  bounds();
-  if (autoTime && document.activeElement !== input) input.value = localInput(Date.now());
+  if (autoTime && !form.contains(document.activeElement)) fill();
+  else bounds();
   if (!$("round-actions").hidden && !comparison.concealed()) render(state);
   else drawEstimate(state.prediction);
   if (receipts.some((r) => r.until <= Date.now())) drawReceipts();

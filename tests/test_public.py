@@ -38,6 +38,30 @@ class PublicTests(unittest.TestCase):
             self.assertEqual(notify.call_count, 2)
             notify.assert_called_with(1, 7)
 
+    def test_past_arrivals_have_no_rolling_cutoff_or_live_alerts(self):
+        now = datetime.fromisoformat("2026-12-24T00:05:00+05:30")
+        with (
+            patch("backend.main.datetime") as clock,
+            patch("backend.store.connect"),
+            patch("backend.store.save_report", return_value=7) as save,
+            patch("backend.alerts.notify_arrival") as notify,
+        ):
+            clock.now.return_value = now
+            for arrival in (
+                "2026-12-16T00:05:00+05:30", "2026-11-30T23:59:00+05:30",
+                "2026-11-20T06:15:00+05:30", "2026-10-31T00:00:00+05:30",
+                "2000-01-01T00:00:00+05:30",
+            ):
+                with self.subTest(arrival=arrival):
+                    result = self.client.post("/reports", json={
+                        "locality_id": 1, "actual_arrival": arrival,
+                    }, headers={"Origin": "https://radhadevangam-ops.github.io"})
+                    self.assertEqual(result.status_code, 201, result.text)
+                    stored = save.call_args.args[1]
+                    self.assertEqual(stored.actual_arrival, datetime.fromisoformat(arrival))
+                    self.assertIsNone(stored.duration_minutes)
+            notify.assert_not_called()
+
     def test_duration_cannot_end_in_the_future(self):
         start = (self.now - timedelta(minutes=7)).astimezone(timezone(timedelta(hours=5, minutes=30)))
         row = {"actual_arrival": start.isoformat(), "duration_minutes": 90}
@@ -116,7 +140,9 @@ class PublicTests(unittest.TestCase):
             for extra in (
                 {"duration_minutes": True}, {"duration_minutes": 1441},
                 {"duration_minutes": 0}, {"duration_minutes": "30"},
-                {"actual_arrival": (self.now - timedelta(days=8)).isoformat()},
+                {"actual_arrival": "2026-11-31T00:00:00+05:30"},
+                {"actual_arrival": "1999-12-31T23:59:59+05:30"},
+                {"received_at": (self.now - timedelta(days=8)).isoformat()},
                 {"actual_arrival": (self.now + timedelta(days=1)).isoformat()},
                 {"actual_arrival": "0001-01-01T00:00:00+05:30"},
                 {"source": "simulated"}, {"locality_id": True},

@@ -16,10 +16,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from . import alerts, comparison, store, visits
+from .forecast import IST
 from .guard import PublicGuard, ResidentCors
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.10.0")
+app = FastAPI(title="PAANI", version="2.11.0")
 app.add_middleware(PublicGuard)
 app.add_middleware(ResidentCors)
 app.include_router(visits.router)
@@ -38,9 +39,10 @@ class Arrival(BaseModel):
     def normalize(cls, value):
         try:
             utc = value.astimezone(timezone.utc)
+            year = utc.astimezone(IST).year
         except OverflowError:
             raise ValueError("Arrival is outside the supported calendar.") from None
-        if not 2000 <= utc.year <= 2100:
+        if not 2000 <= year <= 2100:
             raise ValueError("Arrival is outside the supported calendar.")
         return utc
 
@@ -183,8 +185,8 @@ def add_report(report: SupplyReport, background_tasks: BackgroundTasks):
     now = datetime.now(timezone.utc)
     if report.actual_arrival > now:
         raise HTTPException(422, "Please report an arrival that has already happened.")
-    if report.actual_arrival < now - timedelta(days=7):
-        raise HTTPException(422, "Please report an arrival from the last seven days.")
+    # Historical arrivals keep their real supply time. The database timestamps
+    # the submission independently, including for the ten-minute undo window.
     if (
         report.duration_minutes is not None
         and report.actual_arrival + timedelta(minutes=report.duration_minutes) > now
