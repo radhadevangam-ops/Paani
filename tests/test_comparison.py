@@ -70,7 +70,7 @@ class ComparisonTests(unittest.TestCase):
         return r.json()
 
     def pending(self):
-        self.report(self.now - 48 * HOUR)
+        self.report(self.now - 25 * HOUR)
         self.report(self.now - HOUR)
         fid = self.overview()["comparison"]["open_forecast_id"]
         self.assertIsInstance(fid, int)
@@ -141,7 +141,7 @@ class ComparisonTests(unittest.TestCase):
         matched = self.overview()["comparison"]
         self.assertEqual((matched["matched_events"], matched["estimates"]), (1, 1))
         self.assertAlmostEqual(matched["resident_mae_hours"], 6, places=2)
-        self.assertAlmostEqual(matched["paani_mae_hours"], 46, places=2)
+        self.assertAlmostEqual(matched["paani_mae_hours"], 23, places=2)
         with store.connect() as db:
             store.moderate(db, self.lid, rid, True)
         self.assert_unscored()

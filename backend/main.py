@@ -20,7 +20,7 @@ from .forecast import IST
 from .guard import PublicGuard, ResidentCors
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.12.0")
+app = FastAPI(title="PAANI", version="2.13.0")
 app.add_middleware(PublicGuard)
 app.add_middleware(ResidentCors)
 app.include_router(visits.router)
@@ -51,6 +51,7 @@ class SupplyReport(Arrival):
     locality_id: int = Field(gt=0, le=2**63 - 1, strict=True)
     duration_minutes: int | None = Field(default=None, gt=0, le=1440, strict=True)
     source: Literal["resident"] = "resident"
+    confirmed_period: Literal["AM", "PM"] | None = None
 
 
 class UndoReport(BaseModel):

@@ -1,9 +1,11 @@
 """Forecast the next *reported* arrival. All intervals and errors are in hours."""
 
-from datetime import timedelta, timezone
+from datetime import timedelta
 from itertools import pairwise
 from math import ceil
 from statistics import mean, median, pstdev
+
+from .schedule import IST, clock_choice, compact_dates, half
 
 GROUP = timedelta(minutes=45)
 OVERLAP_LIMIT = timedelta(hours=1)
@@ -11,7 +13,6 @@ MIN_SIMILAR_GAP = timedelta(minutes=15)
 HALF_MINUTE = timedelta(seconds=30)
 MIN_CHECKS = 5
 METHODS = ("median", "mean", "last_interval", "recent_weighted")
-IST = timezone(timedelta(hours=5, minutes=30))
 RANGE_HISTORY = 12
 GAP_DECAY = 0.65
 ERROR_DECAY = 0.85
@@ -202,43 +203,51 @@ def select(history, events, errors):
     return method, options[method], None, options
 
 
-def evaluate_intervals(intervals, events):
-    """Replay each past choice, then use the same logic for the next forecast."""
+def evaluate_intervals(intervals, events, compact, counts, skipped):
+    """Learn on the timing of reported days, audit against true elapsed time."""
     errors = {key: [] for key in (*METHODS, "policy")}
+    audit = {key: [] for key in errors}
     trials = []
     gains = []
     for i in range(min(2, len(intervals)), len(intervals) + 1):
         known = events[:i + 1]
+        # Weekdays always use real dates. All other rules learn without empty days.
         method, baseline, period, estimates = select(intervals[:i], known, errors)
         prediction = baseline
-        # Keep strict weekly and cyclic schedules first. Compare alternatives
-        # on the same past rounds, including rounds where we didn't pick them.
-        similar = None if period else similar_start_gap(known)
+        similar = None if period else similar_start_gap(compact[:i + 1])
         if similar is not None:
             paired = [g for g in gains[-CHECK_LOOKBACK:] if g is not None]
             if len(paired) >= MIN_CHECKS and weighted(paired, ERROR_DECAY) > 1e-9:
                 method, prediction = "similar_start", similar
+        replacement, slot, evidence = clock_choice(known, counts[:i + 1], prediction, period)
+        if replacement is not None:
+            method, prediction, period = "recent_clock", replacement, None
         if i == len(intervals):
             if similar is not None:
                 estimates["similar_start"] = similar
-            return errors, trials, (method, prediction, period, estimates)
+            if replacement is not None:
+                estimates[method] = prediction
+            return errors["policy"], audit, trials, (method, prediction, period, estimates, slot, evidence)
 
-        actual = intervals[i]  # The outcome enters only after both forecasts.
+        # The outcome enters only after the choice. A skipped date still
+        # counts in the public error metrics and never moves an issued forecast.
+        actual = intervals[i]
+        elapsed = (events[i + 1] - events[i]).total_seconds() / 3600
         gains.append(None if similar is None else abs(actual - baseline) - abs(actual - similar))
-        for key, value in estimates.items():
+        for key, value in {**estimates, "policy": prediction}.items():
             errors[key].append(abs(actual - value))
-        errors["policy"].append(abs(actual - prediction))
+            audit[key].append(abs(elapsed - value))
         trials.append(
             {
                 "report_number": i + 2,
                 "method": method,
                 "pattern_period": period,
                 "predicted_hours": round(prediction, 3),
-                "actual_hours": round(actual, 3),
-                **score(timedelta(hours=prediction) - timedelta(hours=actual)),
+                "actual_hours": round(elapsed, 3),
+                "skipped_days": skipped[i],
+                **score(timedelta(hours=prediction) - timedelta(hours=elapsed)),
             }
         )
-    return errors, trials
 
 
 def error_radius(errors):
@@ -278,7 +287,12 @@ def forecast(times, durations=None):
     times = list(times)
     groups = arrival_groups(times, durations)
     events = [group["actual_arrival"] for group in groups]
+    compact, skipped = compact_dates(events)
     result = {
+        "skipped_days": sum(skipped),
+        "last_skipped_days": skipped[-1] if skipped else 0,
+        "forecast_period": None,
+        "period_evidence": None,
         "timing": "waiting",
         "pattern_period": None,
         "observations": len(events),
@@ -298,19 +312,26 @@ def forecast(times, durations=None):
     if len(events) < 2:
         return {**result, "window_note": "Two separate arrivals are needed."}
 
-    gaps = [(b - a).total_seconds() / 3600 for a, b in zip(events, events[1:])]
-    errors, trials, (method, hours, period, options) = evaluate_intervals(gaps, events)
-    policy_errors = errors["policy"]
-    summary = replay_summary(trials, policy_errors)
+    gaps = [(b - a).total_seconds() / 3600 for a, b in pairwise(compact)]
+    counts = [group["report_count"] for group in groups]
+    policy_errors, audit, trials, selected = evaluate_intervals(gaps, events, compact, counts, skipped)
+    method, hours, period, options, slot, evidence = selected
+    summary = replay_summary(trials, audit["policy"])
     radius, note = error_radius(policy_errors)
     display = timing(gaps, policy_errors, period, radius)
+    unresolved = evidence in ("checking", "mixed", "provisional")
+    if unresolved:
+        display, radius = "uncertain", None
+    elif evidence in ("shift", "stronger_group"):
+        display, radius = "provisional", None
+        note = "The reported period changed. More starts are needed for a range."
     if display == "uncertain":
         radius = None
         note = "Recent arrivals are too variable for a useful time estimate."
         # This is a description of past gaps, separate from the scored estimate.
         # It must never be used as an error-based window or stored in the ledger.
         recent = gaps[-6:]
-        if len(recent) >= 3 and min(recent) < max(recent):
+        if not unresolved and len(recent) >= 3 and min(recent) < max(recent):
             result["recent_gap_example"] = {
                 "gap_count": len(recent),
                 "start": events[-1] + timedelta(hours=min(recent)),
@@ -320,8 +341,22 @@ def forecast(times, durations=None):
     if radius is not None:
         result["prediction_window_start"] = max(events[-1], estimate - timedelta(hours=radius))
         result["prediction_window_end"] = estimate + timedelta(hours=radius)
+    # A very wide window should not suggest the opposite half of the day.
+    def crosses_period(start, end):
+        return slot and any(half(x) != slot or x.astimezone(IST).date() != estimate.astimezone(IST).date()
+                            for x in (start, end))
+
+    example = result["recent_gap_example"]
+    if example and crosses_period(example["start"], example["end"]):
+        result["recent_gap_example"] = None
+    if radius is not None and crosses_period(result["prediction_window_start"], result["prediction_window_end"]):
+        result["prediction_window_start"] = result["prediction_window_end"] = None
+        display = "uncertain"
+        note = "Past errors span different clock periods."
     return {
         **result,
+        "forecast_period": slot,
+        "period_evidence": evidence,
         "predicted_next_arrival": estimate,
         "forecast_method": method,
         "pattern_period": period,
@@ -336,7 +371,7 @@ def forecast(times, durations=None):
         "backtest_count": summary["count"],
         "backtest_summary": summary,
         "trials": trials,
-        "backtest_mae_hours": {k: round(mean(e), 3) if e else None for k, e in errors.items()},
+        "backtest_mae_hours": {k: round(mean(e), 3) if e else None for k, e in audit.items()},
         "worst_error_hours": summary["worst_error_hours"],
         "window_note": note,
         "prediction_type": "experimental",

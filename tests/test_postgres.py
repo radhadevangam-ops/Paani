@@ -79,7 +79,7 @@ class PostgresTests(unittest.TestCase):
         return r.json()
 
     def seed(self):
-        self.add(48)
+        self.add(25)
         self.add(1)
 
     def test_log_existed_before_outcome(self):
@@ -91,7 +91,7 @@ class PostgresTests(unittest.TestCase):
         first = next(r for r in self.view()["ledger"] if r["id"] == original["id"])
         self.assertEqual(first["predicted_at"], original["predicted_at"])
         self.assertEqual(first["status"], "matched")
-        self.assertAlmostEqual(float(first["error_hours"]), 46, places=2)
+        self.assertAlmostEqual(float(first["error_hours"]), 23, places=2)
 
     def test_backfill_is_not_credit(self):
         self.seed()
@@ -136,21 +136,23 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(len(self.view()["reports"]), 2)
 
     def test_nearby_reports_keep_pending(self):
+        # Fix the minute to keep the test's half-hour change clear of noon and midnight.
+        self.now = self.now.astimezone(timezone(timedelta(hours=5, minutes=30))).replace(minute=0)
         self.seed()
         original = self.view()["ledger"][0]
         self.add(0.5)
         state = self.view()
         self.assertEqual(state["ledger"], [original])
         self.assertEqual(state["prediction"]["observations"], 2)
-        self.assertEqual(state["prediction"]["next_gap_hours"], 47.25)
+        self.assertEqual(state["prediction"]["next_gap_hours"], 24.25)
         self.assertEqual(state["prediction"]["arrival_groups"][-1]["report_count"], 2)
         estimate = state["prediction"]["predicted_next_arrival"]
         self.assertEqual(datetime.fromisoformat(estimate.replace("Z", "+00:00")),
-                         self.now + timedelta(hours=46.5))
+                         self.now + timedelta(hours=23.5))
         self.add(1.1)  # An earlier start for the same supply, entered out of order.
         current = self.view()
         self.assertEqual(current["ledger"], [original])
-        self.assertEqual(current["prediction"]["next_gap_hours"], 47)
+        self.assertEqual(current["prediction"]["next_gap_hours"], 24)
         self.assertEqual(current["ledger_summary"]["count"], 0)
         self.assertEqual(self.post(datetime.now(timezone.utc)).status_code, 201)
         self.assertEqual(self.view()["ledger_summary"]["count"], 1)
@@ -196,6 +198,42 @@ class PostgresTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200, r.text)
             self.assertEqual(len(self.view()["reports"]), count)
 
+    def test_period_check_is_local_and_precedes_writes_and_alerts(self):
+        local = timezone(timedelta(hours=5, minutes=30))
+        # Two starts one minute apart must be on the same side of noon/midnight.
+        current = self.now - timedelta(minutes=3)
+        if current.astimezone(local).minute == 0:
+            current -= timedelta(minutes=1)
+        for hours in (60, 36):
+            self.assertEqual(self.post(current - timedelta(hours=hours)).status_code, 201)
+        before = self.view()
+        period = "AM" if current.astimezone(local).hour < 12 else "PM"
+        wrong = "AM" if period == "PM" else "PM"
+        entry = {"locality_id": self.lid, "actual_arrival": current.isoformat()}
+        with patch("backend.alerts.notify_arrival") as notify:
+            for payload in (entry, dict(entry, confirmed_period=wrong)):
+                prompt = client.post("/reports", json=payload)
+                self.assertEqual(prompt.status_code, 409)
+                check = prompt.json()["detail"]
+                self.assertEqual((check["code"], check["period"]), ("check_period", period))
+                self.assertEqual(datetime.fromisoformat(check["reference"]), current - timedelta(hours=36))
+            self.assertEqual(client.post("/reports", json=dict(entry, confirmed_period=True)).status_code, 422)
+            self.assertEqual(self.view()["reports"], before["reports"])
+            self.assertEqual(self.view()["ledger"], before["ledger"])
+            notify.assert_not_called()
+            resp = client.post("/reports", json=dict(entry, confirmed_period=period))
+            self.assertEqual(resp.status_code, 201)
+            notify.assert_called_once_with(self.lid, resp.json()["report_id"])
+            self.assertEqual(self.view()["prediction"]["period_evidence"], "checking")
+            self.assertEqual(self.post(current - timedelta(minutes=1)).status_code, 201)
+            p = self.view()["prediction"]
+            self.assertEqual((p["forecast_period"], p["period_evidence"]), (period, "shift"))
+            self.assertEqual(p["reports_used"], 4)
+            # Duplicate protection still applies after explicit confirmation.
+            self.assertEqual(client.post("/reports", json=dict(entry, confirmed_period=period)).status_code, 409)
+            other = self.place()
+            self.assertEqual(client.post("/reports", json=dict(entry, locality_id=other)).status_code, 201)
+
     def test_concurrent_duplicate(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             codes = list(pool.map(lambda _: self.post(self.now).status_code, range(2)))
@@ -212,11 +250,12 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(len(self.view()["reports"]), 2)
 
     def test_expired_forecast_is_never_backdated(self):
-        self.add(99)
-        self.add(51)
+        self.add(97)
+        self.add(49)
         self.assertEqual(self.view()["ledger"], [])
         self.add(1)
-        self.assertEqual(self.view()["prediction"]["next_gap_hours"], 49)
+        self.assertEqual(self.view()["prediction"]["next_gap_hours"], 24)
+        self.assertEqual(self.view()["prediction"]["skipped_days"], 2)
         self.assertEqual([r["status"] for r in self.view()["ledger"]], ["pending"])
 
     def test_undo_receipt_and_history(self):

@@ -88,13 +88,15 @@ class PatternTests(TestCase):
     def test_two_to_seven_gap_cycles_require_three_repetitions(self):
         for period in range(2, 8):
             with self.subTest(period=period):
-                gaps = [40, 19, 33, 14, 50, 22, 43][:period]
-                reports = from_gaps(gaps * 3)
+                clocks = [6, 11, 8, 13, 7, 12, 9][:period]
+                reports = daily(clocks * 3 + [clocks[0]])
+                # An empty day breaks the calendar-week rule but keeps this cycle.
+                reports[-1] += timedelta(days=1)
                 self.assertNotEqual(forecast(reports[:-1])["forecast_method"], "cycle")
                 result = forecast(reports)
                 self.assertEqual(result["forecast_method"], "cycle")
                 self.assertEqual(result["pattern_period"], period)
-                self.assertEqual(result["next_gap_hours"], gaps[0])
+                self.assertEqual(result["next_gap_hours"], 24 + clocks[1] - clocks[0])
 
     def test_weekday_uses_three_weeks_of_indian_dates(self):
         reports = weekly()
@@ -123,24 +125,25 @@ class PatternTests(TestCase):
 
     def test_recent_weighting_tracks_a_schedule_change(self):
         old = forecast(from_gaps([24] * 6))
-        new = forecast(from_gaps([24] * 6 + [48, 48]))
+        new = forecast(from_gaps([24] * 6 + [26, 26]))
         candidates = new["candidate_hours"]
         methods = {"median", "mean", "last_interval", "recent_weighted"}
         self.assertTrue(methods.issubset(candidates))
         self.assertTrue((methods | {"policy"}).issubset(new["backtest_mae_hours"]))
         self.assertEqual(old["candidate_hours"]["recent_weighted"], 24)
         self.assertGreater(candidates["recent_weighted"], candidates["mean"])
-        self.assertLessEqual(candidates["recent_weighted"], 48)
+        self.assertLessEqual(candidates["recent_weighted"], 26)
         self.assertGreater(new["backtest_mae_hours"]["recent_weighted"], 0)
 
     def test_gap_example_is_separate_from_prediction_and_preserves_minutes(self):
         times = from_gaps([6 + 3/60, 43, 5 + 47/60, 17])
         result = forecast(times)
         self.assertEqual(result["timing"], "uncertain")
+        self.assertEqual(result["skipped_days"], 1)
         self.assertEqual(result["recent_gap_example"], {
             "gap_count": 4,
             "start": times[-1] + timedelta(hours=5, minutes=47),
-            "end": times[-1] + timedelta(hours=43),
+            "end": times[-1] + timedelta(hours=19),
         })
         self.assertEqual(result["backtest_count"], 2)
         self.assertEqual(result["checks_for_range"], 5)
@@ -153,10 +156,10 @@ class PatternTests(TestCase):
             self.assertIsNone(forecast(from_gaps(gaps))["recent_gap_example"])
 
     def test_recent_average_can_win_and_be_replayed(self):
-        reports = from_gaps([24] * 5 + [32, 28])
+        reports = from_gaps([24] * 5 + [26, 25])
         result = forecast(reports)
         self.assertEqual(result["forecast_method"], "recent_weighted")
-        self.assertEqual(result["next_gap_hours"], 27.386)
+        self.assertEqual(result["next_gap_hours"], 24.846)
         outcome = reports[-1] + timedelta(hours=29)
         trial = forecast(reports + [outcome])["trials"][-1]
         self.assertEqual(trial["method"], "recent_weighted")

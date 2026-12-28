@@ -19,7 +19,9 @@ class ForecastTests(TestCase):
 
     def test_original_demo(self):
         data = forecast(times([48, 50]))
-        self.assertEqual(data["next_gap_hours"], 49)
+        self.assertEqual(data["next_gap_hours"], 25)
+        self.assertEqual(data["skipped_days"], 2)
+        self.assertEqual(data["predicted_next_arrival"], START + timedelta(days=5, hours=3))
         self.assertEqual(data["backtest_count"], 0)
 
     def test_anchored_grouping_keeps_chains_bounded_and_ignores_duplicates(self):
@@ -101,7 +103,7 @@ class ForecastTests(TestCase):
         self.assertEqual([t["error_hours"] for t in data["trials"]], [24, 0, 0, 0, 0])
         self.assertEqual(
             data["backtest_mae_hours"],
-            {"median": 4.8, "mean": 9.36, "last_interval": 9.6, "recent_weighted": 9.747,
+            {"median": 4.8, "mean": 4.8, "last_interval": 4.8, "recent_weighted": 4.8,
              "policy": 4.8},
         )
         self.assertIsNone(data["prediction_window_start"])
@@ -126,11 +128,11 @@ class ForecastTests(TestCase):
         b = forecast(times(history + [60]))["trials"][-1]
         self.assertEqual(a["method"], b["method"])
         self.assertEqual(a["predicted_hours"], b["predicted_hours"])
-        self.assertEqual((a["method"], a["predicted_hours"]), ("last_interval", 32))
-        self.assertEqual((a["error_hours"], b["error_hours"]), (2, 28))
+        self.assertEqual((a["method"], a["predicted_hours"]), ("recent_clock", 20))
+        self.assertEqual((a["error_hours"], b["error_hours"]), (14, 40))
 
     def test_warmup_is_part_of_score(self):
-        p = forecast(times([20, 22, 24, 26, 28, 30, 32, 34]))
+        p = forecast(times([23, 23.25, 23.5, 23.75, 24, 24.25, 24.5, 24.75]))
         self.assertEqual([t["method"] for t in p["trials"]], ["median"] * 5 + ["last_interval"])
-        self.assertEqual(p["backtest_mae_hours"]["last_interval"], 2)
-        self.assertEqual(p["backtest_mae_hours"]["policy"], 4.5)
+        self.assertEqual(p["backtest_mae_hours"]["last_interval"], 0.25)
+        self.assertEqual(p["backtest_mae_hours"]["policy"], 0.562)

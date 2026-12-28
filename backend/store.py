@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 
 from .forecast import HALF_MINUTE, empty_summary, forecast, score
+from .schedule import half, opposite_reference
 
 
 def connect():
@@ -148,6 +149,16 @@ def save_report(db, report):
     check_locality(db, lid, lock=True)  # Serialize reports for this locality only.
     arrival = report.actual_arrival
     require_unused_time(db, lid, arrival)
+    # Recheck against this locality under the same lock as the insert. An
+    # unconfirmed clock flip must not save, score a forecast or send a push.
+    period = half(arrival)
+    if getattr(report, "confirmed_period", None) != period:
+        prior = [r["actual_arrival"] for r in reversed(history(db, lid))]
+        reference = opposite_reference(prior, arrival)
+        if reference:
+            raise HTTPException(409, {
+                "code": "check_period", "period": period, "reference": reference.isoformat()
+            })
     row = db.execute(
         """
         INSERT INTO public.reports (locality_id, actual_arrival, duration_minutes,

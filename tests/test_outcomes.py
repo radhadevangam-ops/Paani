@@ -98,7 +98,7 @@ class LedgerDatabaseTests(unittest.TestCase):
 
     def test_prospective_score_and_exclusion(self):
         now = datetime.now(timezone.utc)
-        self.add(now - timedelta(hours=48))
+        self.add(now - timedelta(hours=25))
         self.add(now - timedelta(hours=1))
         self.assertEqual(store.ledger_summary(self.db, self.lid), store.empty_summary())
         actual = datetime.now(timezone.utc)
@@ -108,7 +108,7 @@ class LedgerDatabaseTests(unittest.TestCase):
         self.assertEqual(store.calculate(history)["backtest_summary"]["count"], 0)
         summary = store.ledger_summary(self.db, self.lid)
         self.assertEqual((summary["count"], summary["late"]), (1, 1))
-        self.assertAlmostEqual(summary["mae_hours"], 46, places=2)
+        self.assertAlmostEqual(summary["mae_hours"], 23, places=2)
         store.moderate(self.db, self.lid, rid, True)
         self.assertEqual(store.ledger_summary(self.db, self.lid), store.empty_summary())
         for row in store.ledger(self.db, self.lid):

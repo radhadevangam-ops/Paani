@@ -17,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.12.0" />
+    <link rel="icon" href="drop.svg?v=2.13.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.12.0" />
-    <link rel="stylesheet" href="style.css?v=2.12.0" />
-    <script src="comparison.js?v=2.12.0" defer></script>
-    <script src="script.js?v=2.12.0" defer></script>
-    <script src="access.js?v=2.12.0" defer></script>
-    <script src="alerts.js?v=2.12.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.13.0" />
+    <link rel="stylesheet" href="style.css?v=2.13.0" />
+    <script src="comparison.js?v=2.13.0" defer></script>
+    <script src="script.js?v=2.13.0" defer></script>
+    <script src="access.js?v=2.13.0" defer></script>
+    <script src="alerts.js?v=2.13.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.12.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.13.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -185,6 +185,7 @@
                 ><strong id="events"></strong>
               </div>
             </div>
+            <p id="schedule-note" hidden></p>
             <div id="group-note" hidden>
               <svg aria-hidden="true"><use href="#waves" /></svg>
               <p id="group-description"></p>
@@ -394,11 +395,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png?v=2.12.0" width="225" height="225" alt="PAANI QR code" />
+        <img id="qr-image" src="PAANI-QR.png?v=2.13.0" width="225" height="225" alt="PAANI QR code" />
         <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png?v=2.12.0" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.13.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>
@@ -459,6 +460,7 @@
     <dialog id="confirm" aria-labelledby="confirm-title">
       <h2 id="confirm-title" data-te="నివేదికను అందరికీ చూపించాలా?">Share this report?</h2>
       <strong id="confirm-value"></strong>
+      <p id="period-warning" hidden></p>
       <p id="earlier-note" data-te="ఈ వివరాలు నీరు వచ్చిన తేదీ కింద నమోదవుతాయి. అలర్ట్ వెళ్లదు." hidden>
         We’ll save the original arrival date. No water alert will be sent.
       </p>
@@ -474,7 +476,7 @@
       <div class="actions">
         <button id="cancel" data-te="సవరించండి" autofocus>Edit</button
         ><button class="primary" id="publish">
-          <svg><use href="#check" /></svg><span data-te="నిర్ధారించండి">Confirm report</span>
+          <svg><use href="#check" /></svg><span id="publish-label" data-te="నిర్ధారించండి">Confirm report</span>
         </button>
       </div>
     </dialog>
@@ -486,11 +488,14 @@
         </button>
       </div>
       <div id="method">
-        <p
-          data-te="మీ ప్రాంతంలో నీరు వచ్చిన సమయాలను బట్టి తదుపరి సమయాన్ని అంచనా వేస్తాం. ఎవరూ నమోదు చేయకపోయినా సరఫరా జరిగి ఉండొచ్చు."
-        >
-          PAANI estimates the next reported water arrival in your area. If nobody reports an arrival,
-          the gap can look longer than it really was.
+        <p data-te="PAANI తదుపరి నీటి సరఫరా సమయాన్ని అంచనా వేస్తుంది. సమయం లెక్కించేటప్పుడు నివేదికలు లేని రోజులను వదిలేస్తుంది. ఆ రోజుల్లో నీరు వచ్చిందో లేదో తెలియదు. చరిత్రలో, పొరపాట్ల లెక్కల్లో అసలు తేదీలే ఉంటాయి.">
+          PAANI skips days without reports when estimating the next arrival time. Water may still
+          have arrived on those days. History and forecast checks keep the actual dates.
+        </p>
+        <p data-te="అన్ని నివేదికలు AM అయితే అంచనా AM లోనే, PM అయితే PM లోనే ఉంటుంది. సమయం సుమారు 12 గంటలు మారితే AM లేదా PM సరిచూడమని అడుగుతాం. మరిన్ని నివేదికలు సరిపోలితే కొత్త సమయాన్ని వాడతాం.">
+          If all reports are AM, the estimate stays AM. The same goes for PM. When a time looks
+          about 12 hours off, we ask you to check it. Matching reports help confirm a change.
+          Regular morning and evening supplies stay separate.
         </p>
         <div id="practice">
           <a class="pill" href="?demo=1">
