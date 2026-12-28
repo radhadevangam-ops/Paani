@@ -86,9 +86,25 @@ class ReplayTests(unittest.TestCase):
 
     def test_duplicate_instants_in_other_timezone(self):
         row = dict(base, actual_arrival="2026-12-01T00:30:00Z")
-        self.assertEqual(
-            client.post("/demo/replay", json={"reports": [row, base]}).status_code, 409
-        )
+        result = client.post("/demo/replay", json={"reports": [row, base]})
+        self.assertEqual(result.status_code, 200)
+        data = result.json()
+        self.assertEqual(len(data["reports"]), 2)
+        p = data["prediction"]
+        self.assertEqual((p["reports_used"], p["observations"]), (2, 1))
+        self.assertEqual(p["arrival_groups"][0]["report_count"], 2)
+        self.assertIsNone(p["predicted_next_arrival"])
+
+    def test_repeat_duration_does_not_split_the_supply(self):
+        other = dict(base, actual_arrival="2026-12-01T06:30:00+05:30")
+        repeat = dict(base, duration_minutes=5)
+        result = client.post("/demo/replay", json={"reports": [base, other, repeat]})
+        self.assertEqual(result.status_code, 200)
+        p = result.json()["prediction"]
+        self.assertEqual((p["reports_used"], p["observations"]), (3, 1))
+        self.assertEqual(p["arrival_groups"][0]["distinct_start_count"], 2)
+        self.assertEqual(datetime.fromisoformat(p["latest_arrival"].replace("Z", "+00:00")),
+                         datetime(2026, 12, 1, 0, 45, tzinfo=timezone.utc))
 
     def test_bad_input_cannot_enter_resident_db(self):
         future = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()

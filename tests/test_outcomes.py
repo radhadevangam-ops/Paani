@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import psycopg
-from fastapi import HTTPException
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
@@ -92,9 +91,10 @@ class LedgerDatabaseTests(unittest.TestCase):
         ).fetchone()["id"]
 
     def add(self, arrival):
-        return store.save_report(self.db, SimpleNamespace(
+        rid, _ = store.save_report(self.db, SimpleNamespace(
             locality_id=self.lid, actual_arrival=arrival, duration_minutes=None,
         ))
+        return rid
 
     def test_prospective_score_and_exclusion(self):
         now = datetime.now(timezone.utc)
@@ -115,10 +115,13 @@ class LedgerDatabaseTests(unittest.TestCase):
             self.assertNotIn(actual, (row["actual_arrival"], row["based_on"]))
             self.assertIsNone(row["error_hours"])
         self.add(actual)
-        with self.assertRaises(HTTPException) as caught:
-            store.moderate(self.db, self.lid, rid, False)
-        self.assertEqual(caught.exception.status_code, 409)
-        self.assertEqual(len(store.history(self.db, self.lid)), 3)
+        before = store.ledger(self.db, self.lid)
+        store.moderate(self.db, self.lid, rid, False)
+        rows = store.history(self.db, self.lid)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(store.calculate(rows)["observations"], 3)
+        self.assertEqual(store.ledger(self.db, self.lid), before)
+        self.assertEqual(store.ledger_summary(self.db, self.lid), store.empty_summary())
 
     def test_summary_spans_more_than_the_latest_page(self):
         # Construct controlled historical cases in the disposable database only.

@@ -1,5 +1,6 @@
 """Forecast the next *reported* arrival. All intervals and errors are in hours."""
 
+from collections import Counter
 from datetime import timedelta
 from itertools import pairwise
 from math import ceil
@@ -84,8 +85,11 @@ def same_supply(start, other, durations):
 def arrival_groups(times, durations=None):
     """Keep the original bounds for membership, and one median instant per supply."""
     durations = durations or {}
+    # Show every submission, but give one vote to each distinct time. A
+    # resident can repeat a report without changing the median or AM/PM evidence.
+    frequency = Counter(times)
     groups = []
-    for time in sorted(set(times)):
+    for time in sorted(frequency):
         if not groups or not same_supply(groups[-1][0], time, durations):
             groups.append([])
         groups[-1].append(time)
@@ -100,7 +104,8 @@ def arrival_groups(times, durations=None):
             "actual_arrival": left + (right - left) / 2,
             "first": starts[0],
             "last": starts[-1],
-            "report_count": n,
+            "report_count": sum(frequency[t] for t in starts),
+            "distinct_start_count": n,
         })
     return result
 
@@ -284,7 +289,6 @@ def timing(gaps, errors, period, radius):
 
 
 def forecast(times, durations=None):
-    times = list(times)
     groups = arrival_groups(times, durations)
     events = [group["actual_arrival"] for group in groups]
     compact, skipped = compact_dates(events)
@@ -296,7 +300,7 @@ def forecast(times, durations=None):
         "timing": "waiting",
         "pattern_period": None,
         "observations": len(events),
-        "reports_used": len(times),
+        "reports_used": sum(group["report_count"] for group in groups),
         "arrival_groups": groups,
         "latest_arrival": events[-1] if events else None,
         "predicted_next_arrival": None,
@@ -313,7 +317,7 @@ def forecast(times, durations=None):
         return {**result, "window_note": "Two separate arrivals are needed."}
 
     gaps = [(b - a).total_seconds() / 3600 for a, b in pairwise(compact)]
-    counts = [group["report_count"] for group in groups]
+    counts = [group["distinct_start_count"] for group in groups]
     policy_errors, audit, trials, selected = evaluate_intervals(gaps, events, compact, counts, skipped)
     method, hours, period, options, slot, evidence = selected
     summary = replay_summary(trials, audit["policy"])

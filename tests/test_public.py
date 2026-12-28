@@ -28,7 +28,7 @@ class PublicTests(unittest.TestCase):
     def test_resident_duration_may_be_unknown(self):
         with (
             patch("backend.store.connect"),
-            patch("backend.store.save_report", return_value=7) as save,
+            patch("backend.store.save_report", return_value=(7, False)) as save,
             patch("backend.alerts.notify_arrival") as notify,
         ):
             for extra in ({}, {"duration_minutes": None}, {"duration_minutes": 1}):
@@ -43,7 +43,7 @@ class PublicTests(unittest.TestCase):
         with (
             patch("backend.main.datetime") as clock,
             patch("backend.store.connect"),
-            patch("backend.store.save_report", return_value=7) as save,
+            patch("backend.store.save_report", return_value=(7, False)) as save,
             patch("backend.alerts.notify_arrival") as notify,
         ):
             clock.now.return_value = now
@@ -78,7 +78,7 @@ class PublicTests(unittest.TestCase):
         with (
             patch("backend.main.datetime") as clock,
             patch("backend.store.connect"),
-            patch("backend.store.save_report", return_value=7) as save,
+            patch("backend.store.save_report", return_value=(7, False)) as save,
         ):
             clock.now.return_value = self.now
             complete = self.client.post("/reports", json={**row, "duration_minutes": 90})
@@ -91,7 +91,7 @@ class PublicTests(unittest.TestCase):
     def test_receipt_is_returned_once_and_only_digest_is_stored(self):
         with (
             patch("backend.store.connect") as connect,
-            patch("backend.store.save_report", return_value=7),
+            patch("backend.store.save_report", return_value=(7, False)),
             patch("backend.store.check_locality") as locality,
             patch("backend.store.moderate") as moderate,
             patch("backend.alerts.notify_arrival") as notify,

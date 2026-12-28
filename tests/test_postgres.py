@@ -120,7 +120,10 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(history["prediction"]["next_gap_hours"], 24)
         self.assertEqual(history["ledger"], [])
         self.assertEqual(history["ledger_summary"]["count"], 0)
-        self.assertEqual(self.post(dates[0].astimezone(timezone.utc)).status_code, 409)
+        repeated = self.post(dates[0].astimezone(timezone.utc))
+        self.assertEqual(repeated.status_code, 201)
+        self.assertTrue(repeated.json()["same_time"])
+        self.assertEqual(self.view()["prediction"]["observations"], 3)
         receipt = result.json()
         with store.connect() as db:
             stored = db.execute(
@@ -133,7 +136,8 @@ class PostgresTests(unittest.TestCase):
             "locality_id": self.lid, "undo_token": receipt["undo_token"],
         })
         self.assertEqual(undo.status_code, 200)
-        self.assertEqual(len(self.view()["reports"]), 2)
+        self.assertEqual(len(self.view()["reports"]), 3)
+        self.assertEqual(self.view()["prediction"]["observations"], 2)
 
     def test_nearby_reports_keep_pending(self):
         # Fix the minute to keep the test's half-hour change clear of noon and midnight.
@@ -229,16 +233,62 @@ class PostgresTests(unittest.TestCase):
             p = self.view()["prediction"]
             self.assertEqual((p["forecast_period"], p["period_evidence"]), (period, "shift"))
             self.assertEqual(p["reports_used"], 4)
-            # Duplicate protection still applies after explicit confirmation.
-            self.assertEqual(client.post("/reports", json=dict(entry, confirmed_period=period)).status_code, 409)
+            # No new period prompt or push is needed for a matching entry.
+            sent = notify.call_count
+            repeat = client.post("/reports", json=entry)
+            self.assertEqual(repeat.status_code, 201)
+            self.assertTrue(repeat.json()["same_time"])
+            self.assertEqual(notify.call_count, sent)
             other = self.place()
             self.assertEqual(client.post("/reports", json=dict(entry, locality_id=other)).status_code, 201)
 
-    def test_concurrent_duplicate(self):
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            codes = list(pool.map(lambda _: self.post(self.now).status_code, range(2)))
-        self.assertEqual(sorted(codes), [201, 409])
-        self.assertEqual(len(self.view()["reports"]), 1)
+    def test_simultaneous_matching_reports_both_save_with_one_notification(self):
+        with patch("backend.alerts.notify_arrival") as notify:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                responses = list(pool.map(lambda _: self.post(self.now), range(2)))
+            self.assertEqual([r.status_code for r in responses], [201, 201])
+            saved = [r.json() for r in responses]
+            self.assertEqual(len({r["report_id"] for r in saved}), 2)
+            self.assertEqual(len({r["undo_token"] for r in saved}), 2)
+            self.assertEqual(sum(bool(r.get("same_time")) for r in saved), 1)
+            original = next(r for r in saved if not r.get("same_time"))
+            notify.assert_called_once_with(self.lid, original["report_id"])
+        view = self.view()
+        self.assertEqual(len(view["reports"]), 2)
+        self.assertEqual(view["prediction"]["observations"], 1)
+        self.assertEqual(view["prediction"]["arrival_groups"][0]["report_count"], 2)
+        self.assertEqual(view["ledger"], [])
+
+    def test_repeating_then_undoing_any_start_preserves_the_forecast(self):
+        self.seed()
+        before = self.view()
+        for hours in (1, 25):
+            with self.subTest(hours=hours):
+                repeat = self.post(self.now - timedelta(hours=hours)).json()
+                during = self.view()
+                self.assertEqual(len(during["reports"]), 3)
+                self.assertEqual(during["ledger"], before["ledger"])
+                self.assertEqual(during["comparison"], before["comparison"])
+                self.assertEqual(during["prediction"]["predicted_next_arrival"],
+                                 before["prediction"]["predicted_next_arrival"])
+                path = f'/reports/{repeat["report_id"]}/undo'
+                result = client.post(path, json={"locality_id": self.lid, "undo_token": repeat["undo_token"]})
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(self.view(), before)
+
+    def test_repeats_do_not_displace_distinct_starts_from_forecast(self):
+        self.seed()
+        before = self.view()
+        with store.connect() as db:
+            db.execute("""INSERT INTO public.reports(locality_id, actual_arrival, duration_minutes)
+                          SELECT %s, %s, 1 FROM generate_series(1, 250)""",
+                       (self.lid, self.now - timedelta(hours=1)))
+        result = self.view()
+        self.assertEqual(len(result["reports"]), 250)
+        p = result["prediction"]
+        self.assertEqual((p["observations"], p["reports_used"]), (2, 252))
+        self.assertEqual(p["arrival_groups"][-1]["report_count"], 251)
+        self.assertEqual(p["predicted_next_arrival"], before["prediction"]["predicted_next_arrival"])
 
     def test_rename_preserves_history(self):
         self.seed()

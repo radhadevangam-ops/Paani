@@ -24,10 +24,12 @@ class ForecastTests(TestCase):
         self.assertEqual(data["predicted_next_arrival"], START + timedelta(days=5, hours=3))
         self.assertEqual(data["backtest_count"], 0)
 
-    def test_anchored_grouping_keeps_chains_bounded_and_ignores_duplicates(self):
+    def test_anchored_grouping_counts_repeats_without_weighting_them(self):
         arrivals = [START + timedelta(minutes=i) for i in (60, 0, 1, 45, 0)]
         self.assertEqual(arrival_events(arrivals), [arrivals[2], arrivals[0]])
-        self.assertEqual(arrival_groups(arrivals)[0]["report_count"], 3)
+        group = arrival_groups(arrivals)[0]
+        self.assertEqual(group["report_count"], 4)
+        self.assertEqual(group["distinct_start_count"], 3)
 
     def test_two_reports_use_the_midpoint_even_across_midnight(self):
         before = START.replace(hour=23, minute=55)
@@ -35,7 +37,7 @@ class ForecastTests(TestCase):
         middle = before + timedelta(minutes=7, seconds=30)
         p = forecast([after.astimezone(timezone.utc), before])
         self.assertEqual(p["arrival_groups"], [
-            {"first": before, "last": after, "report_count": 2, "actual_arrival": middle},
+            {"first": before, "last": after, "report_count": 2, "distinct_start_count": 2, "actual_arrival": middle},
         ])
         self.assertEqual(p["latest_arrival"], middle)
         self.assertIsNone(p["predicted_next_arrival"])
@@ -53,6 +55,18 @@ class ForecastTests(TestCase):
         self.assertEqual(p["next_gap_hours"], 24)
         self.assertEqual(p["predicted_next_arrival"], START + timedelta(days=3, minutes=10))
         self.assertEqual(p["backtest_count"], 0)
+
+    def test_repeated_time_is_not_independent_evidence_of_a_clock_change(self):
+        evening = START + timedelta(days=2, hours=12)
+        times = [START, START + timedelta(days=1), evening]
+        once, repeated = forecast(times), forecast(times + [evening] * 12)
+        self.assertEqual(repeated["reports_used"], 15)
+        self.assertEqual(repeated["period_evidence"], "checking")
+        self.assertEqual(repeated["arrival_groups"][-1]["report_count"], 13)
+        for key in ("observations", "timing", "predicted_next_arrival", "trials", "period_evidence"):
+            self.assertEqual(once[key], repeated[key])
+        self.assertEqual(forecast(times + [evening, evening + timedelta(minutes=5)])["period_evidence"],
+                         "shift")
 
     def test_morning_and_evening_are_never_averaged_into_noon(self):
         reports = [START + timedelta(days=d, hours=h, minutes=m)

@@ -20,7 +20,7 @@ from .forecast import IST
 from .guard import PublicGuard, ResidentCors
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.13.0")
+app = FastAPI(title="PAANI", version="2.14.0")
 app.add_middleware(PublicGuard)
 app.add_middleware(ResidentCors)
 app.include_router(visits.router)
@@ -136,8 +136,6 @@ def replay(payload: Replay):
     # No database call and no user-supplied source. All demo records are simulated.
     rows = [dict(item.model_dump(), source="simulated") for item in payload.reports]
     rows.sort(key=lambda r: r["actual_arrival"], reverse=True)
-    if len({r["actual_arrival"] for r in rows}) != len(rows):
-        raise HTTPException(409, "This arrival time is already recorded.")
     return {
         "reports": rows,
         "prediction": dict(store.calculate(rows), data_source="simulated"),
@@ -197,15 +195,18 @@ def add_report(report: SupplyReport, background_tasks: BackgroundTasks):
         )
     token = secrets.token_urlsafe(32)
     with store.connect() as db:
-        report_id = store.save_report(db, report)
+        report_id, repeated = store.save_report(db, report)
         db.execute(
             "UPDATE public.reports SET undo_hash=%s WHERE id=%s",
             (sha256(token.encode()).digest(), report_id),
         )
     # Only committed resident arrivals can notify. Never hold up a report for delivery.
-    if report.duration_minutes is None and now - report.actual_arrival < alerts.FRESH:
+    if not repeated and report.duration_minutes is None and now - report.actual_arrival < alerts.FRESH:
         background_tasks.add_task(alerts.notify_arrival, report.locality_id, report_id)
-    return {"report_id": report_id, "locality_id": report.locality_id, "undo_token": token}
+    receipt = {"report_id": report_id, "locality_id": report.locality_id, "undo_token": token}
+    if repeated:
+        receipt["same_time"] = True
+    return receipt
 
 
 @app.post("/reports/{report_id}/undo")
@@ -268,9 +269,10 @@ def overview(lid: int, source: Source = "resident"):
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         store.check_locality(db, lid)
         rows = store.history(db, lid, source)
+        timing = store.timing_history(db, lid, source, rows)
         return {
             "reports": rows,
-            "prediction": dict(store.calculate(rows), locality_id=lid, data_source=source),
+            "prediction": dict(store.calculate(timing), locality_id=lid, data_source=source),
             "ledger": store.ledger(db, lid) if source == "resident" else [],
             "ledger_summary": (
                 store.ledger_summary(db, lid) if source == "resident" else store.empty_summary()

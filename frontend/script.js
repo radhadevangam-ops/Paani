@@ -22,6 +22,7 @@ const demoKey = "paani-demo-v2";
 const receiptsKey = "paani-receipts-v1";
 const scenarios = {
   start: ["Start with 3 arrivals", "3 సరఫరాలతో మొదలు", [24, 24]],
+  repeat: ["Same time reported twice", "ఒకే సమయానికి రెండు నివేదికలు", [24, 24, 0]],
   switch: ["AM to PM after two blank days", "రెండు రోజుల విరామం తర్వాత AM నుంచి PM", [24, 84, 10/60, 10/60]],
   breaks: ["One and two days without reports", "ఒక రోజు, రెండు రోజులు నివేదికలు లేవు", [24, 48, 72, 24]],
   original: ["Original example", "మొదటి ఉదాహరణ", [48, 50]],
@@ -241,7 +242,7 @@ async function api(path, body, timeout = 65000) {
   if (!response.ok) {
     const te = {
       404: "వివరాలు అందుబాటులో లేవు. రద్దు సమయం ముగిసి ఉండొచ్చు.",
-      409: "ఈ సమయం ఇప్పటికే నమోదైంది.",
+      409: "వివరాలను సరిచూసి మళ్లీ ప్రయత్నించండి.",
       422: "సమయం, తేదీ, నిమిషాలను తనిఖీ చేయండి.",
       429: "కొద్దిసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
     };
@@ -605,8 +606,15 @@ function drawGroupNote(p) {
   const last = groups?.[groups.length - 1];
   $("group-note").hidden = !last || last.report_count < 2;
   if ($("group-note").hidden) return;
-  const span = arrivalClock(last.first) + " – " + arrivalClock(last.last);
   const time = arrivalClock(last.actual_arrival);
+  if (last.distinct_start_count === 1) {
+    set("group-description", t(
+      last.report_count + " reports at " + time + " count as one water arrival.",
+      time + "కు వచ్చిన " + last.report_count + " నివేదికలను ఒకే సరఫరాగా లెక్కించాం.",
+    ));
+    return;
+  }
+  const span = arrivalClock(last.first) + " – " + arrivalClock(last.last);
   set("group-description", t(
     last.report_count + " reports for the last supply (" + span + "). PAANI used " + time + ".",
     "చివరి సరఫరాకు " + last.report_count + " నివేదికలు (" + span + "). లెక్కకు తీసుకున్న సమయం " + time + ".",
@@ -663,8 +671,8 @@ function drawRows(reports, grouped) {
   set(
     "history-note",
     grouped ? t(
-      "Each row is one supply. PAANI uses the middle reported time, averaging the middle pair if needed. Gaps are between supplies.",
-      "ఒక్కో వరుస ఒక్కో సరఫరా. నమోదైన సమయాల్లో మధ్య సమయాన్ని, మధ్యలో రెండుంటే వాటి సగటును వాడతాం. విరామం రెండు సరఫరాల మధ్య సమయం.",
+      "Each row is one supply. The report count includes repeats. PAANI uses each distinct time once to calculate the middle time.",
+      "ఒక్కో వరుస ఒక్కో సరఫరా. అన్ని నివేదికలూ లెక్కిస్తాం. మధ్య సమయం కోసం ఒకే సమయాన్ని ఒక్కసారే వాడతాం.",
     ) : t(
       "Up to 250 recent reports. Gap is the time since the previous reported start. Nearby reports can count as one arrival.",
       "తాజా 250 నివేదికల వరకు చూపుతాం. విరామం అంటే గత నివేదికలోని ప్రారంభం నుంచి గడిచిన సమయం. దగ్గర సమయాల్లో వచ్చిన నివేదికలను ఒకే సరఫరాగా లెక్కించవచ్చు.",
@@ -831,7 +839,7 @@ function drawReceipts() {
     div.append(
       node(
         "span",
-        t("Saved · ", "నమోదైంది · ") +
+        (receipt.same_time ? t("Same time saved again · ", "అదే సమయం మళ్లీ నమోదైంది · ") : t("Saved · ", "నమోదైంది · ")) +
           stamp(receipt.time) +
           t(" IST. Undo until ", " IST. రద్దు గడువు ") +
           clock(receipt.until) +
@@ -1045,9 +1053,12 @@ async function submit(entry) {
         bounds();
       } else fill();
       historyMonth.value = "";
-      await afterWrite(earlier
-        ? t("Saved for " + date(saved, true) + ".", date(saved, true) + " వివరాలు నమోదయ్యాయి.")
-        : t("Report saved.", "నివేదిక నమోదైంది."));
+      await afterWrite(receipt.same_time
+        ? t("Report saved. Matching times count as one arrival.",
+            "నివేదిక నమోదైంది. ఒకే సమయానికి వచ్చిన నివేదికలను ఒకే సరఫరాగా లెక్కిస్తాం.")
+        : earlier
+          ? t("Saved for " + date(saved, true) + ".", date(saved, true) + " వివరాలు నమోదయ్యాయి.")
+          : t("Report saved.", "నివేదిక నమోదైంది."));
     }
   } catch (err) {
     if (!demo && err.periodCheck) {
@@ -1117,8 +1128,10 @@ function reviewReport(entry, check = null) {
       " IST" +
       (entry.duration_minutes ? " · " + minutes(entry.duration_minutes) : ""),
   );
-  $("notify-warning").hidden = Boolean(entry.duration_minutes) || Date.now() - ms >= 15 * 60000;
-  $("earlier-note").hidden = !($("notify-warning").hidden && arrivalDate.value < localDay(Date.now()));
+  const sameTime = state.reports.some((r) => Date.parse(r.actual_arrival) === ms);
+  $("same-time-note").hidden = !sameTime;
+  $("notify-warning").hidden = sameTime || Boolean(entry.duration_minutes) || Date.now() - ms >= 15 * 60000;
+  $("earlier-note").hidden = sameTime || !$("notify-warning").hidden || arrivalDate.value >= localDay(Date.now());
   $("confirm").showModal();
 }
 $("publish").onclick = () => {

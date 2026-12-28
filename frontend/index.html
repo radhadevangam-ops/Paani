@@ -17,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.13.0" />
+    <link rel="icon" href="drop.svg?v=2.14.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.13.0" />
-    <link rel="stylesheet" href="style.css?v=2.13.0" />
-    <script src="comparison.js?v=2.13.0" defer></script>
-    <script src="script.js?v=2.13.0" defer></script>
-    <script src="access.js?v=2.13.0" defer></script>
-    <script src="alerts.js?v=2.13.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.14.0" />
+    <link rel="stylesheet" href="style.css?v=2.14.0" />
+    <script src="comparison.js?v=2.14.0" defer></script>
+    <script src="script.js?v=2.14.0" defer></script>
+    <script src="access.js?v=2.14.0" defer></script>
+    <script src="alerts.js?v=2.14.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.13.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.14.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -395,11 +395,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png?v=2.13.0" width="225" height="225" alt="PAANI QR code" />
+        <img id="qr-image" src="PAANI-QR.png?v=2.14.0" width="225" height="225" alt="PAANI QR code" />
         <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png?v=2.13.0" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.14.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>
@@ -461,6 +461,9 @@
       <h2 id="confirm-title" data-te="నివేదికను అందరికీ చూపించాలా?">Share this report?</h2>
       <strong id="confirm-value"></strong>
       <p id="period-warning" hidden></p>
+      <p id="same-time-note" data-te="ఈ సమయాన్ని మళ్లీ నమోదు చేయవచ్చు. అన్ని నివేదికలూ చరిత్రలో ఉంటాయి. సరఫరాను ఒక్కసారే లెక్కిస్తాం." hidden>
+        You can report this time again. PAANI keeps each report and counts one water arrival.
+      </p>
       <p id="earlier-note" data-te="ఈ వివరాలు నీరు వచ్చిన తేదీ కింద నమోదవుతాయి. అలర్ట్ వెళ్లదు." hidden>
         We’ll save the original arrival date. No water alert will be sent.
       </p>
@@ -506,10 +509,10 @@
           </p>
         </div>
         <p
-          data-te="ఒకే నీటి సరఫరా వేర్వేరు ఇళ్లకు వేర్వేరు సమయాల్లో చేరొచ్చు. ఒకే సరఫరాకు నమోదైన సమయాలను క్రమంలో పెట్టి మధ్య సమయాన్ని తీసుకుంటాం. రెండు మధ్య సమయాలుంటే వాటి సగటు వాడతాం. ఉదాహరణకు ఉదయం 6:00, 6:10, 6:40 నమోదైతే 6:10 తీసుకుంటాం."
+          data-te="ఒకే నీటి సరఫరా వేర్వేరు ఇళ్లకు వేర్వేరు సమయాల్లో చేరొచ్చు. ఒకే సమయాన్ని మళ్లీ నమోదు చేయవచ్చు. ఒక్కో సమయాన్ని ఒక్కసారే తీసుకుని క్రమంలో పెట్టి మధ్య సమయాన్ని తీసుకుంటాం. రెండు మధ్య సమయాలుంటే వాటి సగటు వాడతాం. ఉదాహరణకు ఉదయం 6:00, 6:10, 6:40 నమోదైతే 6:10 తీసుకుంటాం."
         >
-          Water can reach homes at different times. PAANI sorts the times for each supply and uses the
-          middle one. For 6:00, 6:10 and 6:40 AM, that’s 6:10 AM. When there are two middle times,
+          You can report the same time again. PAANI saves every report and uses each distinct time
+          once to find the middle time for that supply. For 6:00, 6:10 and 6:40 AM, that’s 6:10 AM. When there are two middle times,
           PAANI uses their average.
         </p>
         <p data-te="మొదటి సమయం నుంచి 45 నిమిషాల్లో వచ్చిన నివేదికలను సాధారణంగా ఒకే సరఫరాగా లెక్కిస్తాం. మొదటి సరఫరా అప్పటికే ముగిసినట్లు తెలిస్తే వేరుగా లెక్కిస్తాం. 45 నిమిషాలు దాటినా గంటలోపు రెండు సరఫరాల వ్యవధుల్లో ఎక్కువ వ్యవధిలో కనీసం 75% సమయం ఉమ్మడిగా ఉంటే కలుపుతాం. మొదటి అంచనాకు రెండు వేర్వేరు సరఫరాల వివరాలు కావాలి.">
