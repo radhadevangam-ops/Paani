@@ -220,7 +220,8 @@ nav {
   align-items: center;
   gap: 10px;
 }
-.access button {
+.access button,
+#show-qr {
   padding: 8px 14px;
   min-height: 44px;
   font-size: 0.9rem;
@@ -234,10 +235,12 @@ nav {
   border-color: transparent;
 }
 .access button:hover,
+#show-qr:hover,
 .access #install:hover {
   background: #c0e7ff;
 }
 .access svg,
+#show-qr svg,
 .share-actions svg {
   width: 18px;
   height: 18px;
@@ -417,7 +420,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.14.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.15.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;
@@ -454,7 +457,15 @@ dialog {
 #prediction.has-time {
   font-size: clamp(2.7rem, 4.8vw, 4rem);
   font-variant-numeric: tabular-nums;
-  margin: 8px 0 0;
+  white-space: nowrap;
+  max-width: 100%;
+  border-radius: 0.25em;
+  background: var(--lemon);
+  padding: 0.08em 0.26em 0.12em;
+  margin: 10px 0 5px;
+}
+#prediction.has-time.past {
+  background: #fff3ac;
 }
 #day {
   font-weight: 650;
@@ -627,11 +638,15 @@ label,
 .line label {
   margin: 5px 0;
 }
+.arrival-day,
+.date-picker,
+.timings {
+  min-width: 0;
+}
 .date-picker,
 .timings {
   display: grid;
-  min-width: 0;
-  gap: 8px;
+  gap: 10px;
 }
 .date-picker {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
@@ -641,7 +656,7 @@ label,
   background: #eff8ff;
   color: var(--blue);
   border-radius: 11px;
-  min-height: 46px;
+  min-height: 48px;
 }
 .date-picker button:hover:enabled {
   background: var(--glacier);
@@ -657,7 +672,7 @@ label,
 .timings {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   margin: 14px 0 7px;
-  gap: 12px;
+  gap: 16px;
 }
 .timings label {
   display: flex;
@@ -666,15 +681,44 @@ label,
   gap: 6px;
   min-width: 0;
 }
-#report-form input {
-  padding: 9px 10px;
+/* Keep native iOS pickers inside their grid tracks, including when empty. */
+.report-control {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 48px;
+  overflow: hidden;
+  background: white;
+  border: 1px solid #b5cadf;
+  border-radius: 11px;
+  padding-inline: 10px;
+}
+.report-control:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #c3e6ff;
+}
+.report-control input {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+  padding: 11px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   font-size: 1rem;
-  min-height: 46px;
+  line-height: 1.5;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
+.report-control input:focus-visible {
+  outline: none;
+}
 #report-form input::-webkit-date-and-time-value {
   text-align: left;
+  margin: 0;
+  min-width: 0;
 }
 #arrival-date::-webkit-calendar-picker-indicator,
 #arrival-time::-webkit-calendar-picker-indicator {
@@ -793,6 +837,24 @@ label,
 }
 #compare-title { font-size: 1.14rem; }
 #compare-note { margin: 5px 0 0; }
+.estimate-choice {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 44px;
+  gap: 9px;
+  cursor: pointer;
+}
+#estimate-first {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
 #compare-stats { gap: 12px 26px; padding: 0; }
 #compare-stats strong { font-size: 1.2rem; }
 #comparison details { grid-column: 1/-1; }
@@ -1009,11 +1071,12 @@ summary {
   border-top: 1px solid var(--fine);
 }
 footer {
-  gap: 22px;
+  flex-wrap: wrap;
+  gap: 12px 22px;
   padding: 14px 0 24px;
   font-size: 0.875rem;
 }
-footer span {
+footer > span {
   margin-right: auto;
 }
 dialog {
@@ -1321,7 +1384,7 @@ html:lang(te) .hero {
     margin: 9px 0 8px;
   }
   #prediction.has-time {
-    font-size: 2.5rem;
+    font-size: clamp(2.15rem, 11vw, 3rem);
   }
   #day {
     font-size: 0.98rem;
@@ -1448,8 +1511,9 @@ html:lang(te) .hero {
   }
   footer {
     font-size: 0.81rem;
-    gap: 10px;
+    gap: 10px 18px;
   }
+  footer > span { flex-basis: 100%; }
   .receipt {
     padding: 10px 15px;
     font-size: 0.92rem;
@@ -1463,13 +1527,13 @@ html:lang(te) .hero {
     padding-inline: 15px;
   }
   .timings {
-    gap: 8px;
+    gap: 12px;
     grid-template-columns: minmax(133px, 1.2fr) minmax(0, 1fr);
   }
   .timings label {
     font-size: .84rem;
   }
-  #report-form input {
+  .report-control {
     padding-inline: 7px;
   }
   #arrivals th, #arrivals td {

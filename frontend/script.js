@@ -99,6 +99,13 @@ const istClock = new Intl.DateTimeFormat("en-US", {
   hour12: true,
 });
 const clock = (value) => istClock.format(new Date(value));
+function forecastClock(value) {
+  // Round the display only, without moving an estimate into the next IST half-day.
+  const ms = Date.parse(value);
+  const minute = Math.round(ms / 60000) * 60000;
+  const halfDay = (time) => Math.floor((time + 330 * 60000) / (12 * HOUR));
+  return clock(halfDay(ms) === halfDay(minute) ? minute : ms);
+}
 const istWithSeconds = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true,
 });
@@ -416,10 +423,11 @@ function drawEstimate(p) {
   const when = p.predicted_next_arrival;
   const range = p.prediction_window_start;
   const until = p.recent_gap_example?.end || p.prediction_window_end || when;
-  const expired = !demo && when && Date.parse(until) <= Date.now();
+  const expired = Boolean(!demo && when && Date.parse(until) <= Date.now());
   const hidden = comparison.concealed();
   const uncertain = p.timing === "uncertain" || p.timing === "broad";
-  const timed = Boolean(when && !hidden && !expired && !uncertain && p.timing !== "date_only");
+  const disputed = ["mixed", "checking", "provisional"].includes(p.period_evidence);
+  const timed = Boolean(when && !hidden && !disputed && !uncertain && p.timing !== "date_only");
   $("round-actions").hidden = !hidden;
   drawSpan(p, !hidden && !expired);
   const span = gapText(p.recent_gap_min) + " – " + gapText(p.recent_gap_max);
@@ -446,7 +454,11 @@ function drawEstimate(p) {
     ? date(p.latest_arrival) + " · " + arrivalClock(p.latest_arrival)
     : t("No reports", "వివరాలు లేవు"));
   set("events", String(p.observations));
+  set("prediction-label", expired && !hidden
+    ? t("Past estimate", "గత అంచనా")
+    : t("Next expected arrival", "తదుపరి నీటి సరఫరా అంచనా"));
   $("prediction").classList.toggle("has-time", timed);
+  $("prediction").classList.toggle("past", expired && !hidden);
   $("progress").hidden = p.observations >= 2;
   $("progress").classList.toggle("partial", p.observations === 1);
   set("stage", t(p.observations + " of 2 arrivals", "2లో " + p.observations + " నమోదయ్యాయి"));
@@ -488,21 +500,17 @@ function drawEstimate(p) {
           ),
     );
   } else if (expired) {
-    // Show the last clock as context during a short break, without moving
-    // the saved forecast or implying that an unreported supply took place.
+    // Backfilled reports can yield a past estimate. Keep its actual date.
     const blank = (Date.parse(localDay(Date.now())) - Date.parse(localDay(Date.parse(p.latest_arrival)))) / DAY - 1;
     const shortBreak = blank === 1 || blank === 2;
-    set("prediction", shortBreak || p.recent_gap_example
-      ? t("No new report yet", "ఇంకా కొత్త నివేదిక లేదు")
-      : t("Estimate passed", "అంచనా సమయం దాటింది"));
-    if (shortBreak && slot && !showRecent)
-      set("day", t("Last estimate · ", "చివరి అంచనా · ") + clock(when) + " IST");
+    set("prediction", timed ? forecastClock(when) : t("Timing uncertain", "సమయం అనిశ్చితం"));
+    set("day", date(when, true) + (timed ? " · IST" : ""));
     set("range", shortBreak ? t(
       "No reports for " + blank + (blank === 1 ? " full day." : " full days.") + " Today’s supply is unconfirmed.",
       "గత " + blank + " పూర్తి రోజుల్లో నివేదికలు లేవు. ఈ రోజు సరఫరా గురించి ఇంకా తెలియదు.",
     ) : t(
-      "No new arrival has been reported. Water may have arrived without a report.",
-      "కొత్త నివేదిక లేదు. ఎవరూ నమోదు చేయకపోయినా నీరు వచ్చి ఉండొచ్చు.",
+      "No current forecast. Report a recent arrival to update the estimate.",
+      "ప్రస్తుత అంచనా లేదు. కొత్త అంచనా కోసం ఇటీవల నీరు వచ్చిన సమయం నమోదు చేయండి.",
     ));
   } else if (p.period_evidence === "mixed") {
     set("prediction", t("AM or PM?", "AM లేదా PM?"));
@@ -546,7 +554,7 @@ function drawEstimate(p) {
       ),
     );
   } else {
-    set("prediction", uncertain ? t("Wide time range", "విస్తృత సమయ పరిధి") : clock(when));
+    set("prediction", uncertain ? t("Wide time range", "విస్తృత సమయ పరిధి") : forecastClock(when));
     const pattern =
       p.forecast_method === "weekday"
         ? t("Weekly pattern", "వారపు క్రమం")
@@ -914,6 +922,7 @@ async function init() {
   $("notice").hidden = true;
   $("practice").hidden = demo;
   $("access").hidden = demo;
+  $("show-qr").hidden = demo;
   if (!demo && autoTime && !arrivalDate.value) fill();
   slowStart = false;
   setLabels();
@@ -937,6 +946,7 @@ async function init() {
     $("tab-saved").hidden = demo;
     $("sync").hidden = demo;
     $("access").hidden = demo;
+    $("show-qr").hidden = demo;
     $("admin").hidden = demo || !config.admin_configured;
     $("open-alerts").disabled = true;
     select.replaceChildren();

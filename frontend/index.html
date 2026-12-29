@@ -17,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.14.0" />
+    <link rel="icon" href="drop.svg?v=2.15.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.14.0" />
-    <link rel="stylesheet" href="style.css?v=2.14.0" />
-    <script src="comparison.js?v=2.14.0" defer></script>
-    <script src="script.js?v=2.14.0" defer></script>
-    <script src="access.js?v=2.14.0" defer></script>
-    <script src="alerts.js?v=2.14.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.15.0" />
+    <link rel="stylesheet" href="style.css?v=2.15.0" />
+    <script src="comparison.js?v=2.15.0" defer></script>
+    <script src="script.js?v=2.15.0" defer></script>
+    <script src="access.js?v=2.15.0" defer></script>
+    <script src="alerts.js?v=2.15.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.14.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.15.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -124,10 +124,6 @@
             <svg aria-hidden="true"><use href="#bell-icon" /></svg>
             <span data-te="నీటి అలర్ట్‌లు">Water alerts</span>
           </button>
-          <button id="show-qr" aria-haspopup="dialog">
-            <svg aria-hidden="true"><use href="#qr-icon" /></svg>
-            <span data-te="QR కోడ్">Share QR</span>
-          </button>
           <button id="install" aria-haspopup="dialog">
             <svg aria-hidden="true"><use href="#phone-icon" /></svg>
             <span class="install-full" data-te="హోమ్ స్క్రీన్‌కు జోడించండి">Add to Home Screen</span>
@@ -153,9 +149,9 @@
             <div class="hero">
               <div class="kicker">
                 <svg><use href="#clock" /></svg
-                ><span data-te="తదుపరి నీటి సరఫరా అంచనా">Next expected arrival</span>
+                ><span id="prediction-label" data-te="తదుపరి నీటి సరఫరా అంచనా">Next expected arrival</span>
               </div>
-              <h2 id="prediction" aria-live="polite">Checking reports…</h2>
+              <h2 id="prediction" aria-live="polite" aria-labelledby="prediction-label prediction day">Checking reports…</h2>
               <div id="day"></div>
               <p id="range"></p>
               <div id="round-actions" hidden>
@@ -209,7 +205,9 @@
                   <button type="button" id="prev-day" aria-label="Previous day">
                     <svg aria-hidden="true"><use href="#arrow" /></svg>
                   </button>
-                  <input type="date" id="arrival-date" min="2000-01-01" required />
+                  <span class="report-control">
+                    <input type="date" id="arrival-date" min="2000-01-01" required />
+                  </span>
                   <button type="button" id="next-day" aria-label="Next day" disabled>
                     <svg aria-hidden="true"><use href="#arrow" /></svg>
                   </button>
@@ -218,12 +216,16 @@
               <div class="timings">
                 <label for="arrival-time">
                   <span data-te="సమయం (IST)">Time (IST)</span>
-                  <input type="time" id="arrival-time" required />
+                  <span class="report-control">
+                    <input type="time" id="arrival-time" required />
+                  </span>
                 </label>
                 <label for="duration">
                   <span data-te="వ్యవధి (నిమి.)">Duration (min)</span>
-                  <input id="duration" aria-describedby="duration-hint" type="number"
-                    inputmode="numeric" min="1" max="1440" step="1" placeholder="e.g. 30" />
+                  <span class="report-control">
+                    <input id="duration" aria-describedby="duration-hint" type="number"
+                      inputmode="numeric" min="1" max="1440" step="1" placeholder="e.g. 30" />
+                  </span>
                 </label>
               </div>
               <p class="hint" id="duration-hint" data-te="వ్యవధి తెలియకపోయినా, ఇంకా నీరు వస్తున్నా ఖాళీగా ఉంచండి.">
@@ -246,6 +248,10 @@
           <div class="comparison-copy">
             <h2 id="compare-title" data-te="PAANI, నివాసుల అంచనాల పోలిక">PAANI vs residents</h2>
             <p class="sub" id="compare-note" role="status"></p>
+            <label class="estimate-choice">
+              <input type="checkbox" id="estimate-first" />
+              <span data-te="ఇకపై PAANI అంచనా చూసే ముందు నా అంచనా చెబుతాను">Let me estimate first on future forecasts</span>
+            </label>
           </div>
           <div id="compare-stats" class="stats"></div>
           <details>
@@ -357,6 +363,10 @@
         <span data-te="నివాసుల సమాచారం ఆధారంగా అంచనాలు మాత్రమే. అధికారిక షెడ్యూల్ కాదు."
           >Community estimates only. Supply times may change.</span
         >
+        <button id="show-qr" aria-haspopup="dialog" hidden>
+          <svg aria-hidden="true"><use href="#qr-icon" /></svg>
+          <span data-te="QR కోడ్ పంచుకోండి">Share QR code</span>
+        </button>
         <button id="privacy" data-te="గోప్యత">Privacy</button>
         <a href="admin.html" id="admin" hidden>Manage reports</a>
       </footer>
@@ -395,11 +405,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png?v=2.14.0" width="225" height="225" alt="PAANI QR code" />
+        <img id="qr-image" src="PAANI-QR.png?v=2.15.0" width="225" height="225" alt="PAANI QR code" />
         <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png?v=2.14.0" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.15.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>
@@ -491,6 +501,10 @@
         </button>
       </div>
       <div id="method">
+        <p data-te="పాత నివేదికలతో లెక్కించిన సమయం ఇప్పటికే గడిచిపోయి ఉంటే, అసలు తేదీతో పాటు గత అంచనాగా చూపిస్తాం. కొత్త అంచనా కోసం ఇటీవల నీరు వచ్చిన సమయం నమోదు చేయండి.">
+          If the estimated arrival has already passed, PAANI shows it as a past estimate with its original date.
+          Entering older reports today can still give an estimate for a past date.
+        </p>
         <p data-te="PAANI తదుపరి నీటి సరఫరా సమయాన్ని అంచనా వేస్తుంది. సమయం లెక్కించేటప్పుడు నివేదికలు లేని రోజులను వదిలేస్తుంది. ఆ రోజుల్లో నీరు వచ్చిందో లేదో తెలియదు. చరిత్రలో, పొరపాట్ల లెక్కల్లో అసలు తేదీలే ఉంటాయి.">
           PAANI skips days without reports when estimating the next arrival time. Water may still
           have arrived on those days. History and forecast checks keep the actual dates.
@@ -560,9 +574,10 @@
         left blank. Each area gets at most one alert per hour. Forecasts and simulations stay silent.
         Turn off alerts in Water alerts to remove your subscription from PAANI.
       </p>
-      <p data-te="మీ అంచనా స్వచ్ఛందం. సర్వర్‌లో అంచనా సమయం, పంపిన సమయం, రసీదు హాష్ నిల్వ చేస్తాం. ఈ బ్రౌజర్‌లో ఆ అంచనాకు మాత్రమే ఒక రసీదు ఉంటుంది. అందరికీ మొత్తం ఫలితాలు మాత్రమే చూపిస్తాం.">
+      <p data-te="మీ అంచనా స్వచ్ఛందం. సర్వర్‌లో అంచనా సమయం, పంపిన సమయం, రసీదు హాష్ నిల్వ చేస్తాం. ఈ ప్రాంతానికి ముందుగా అంచనా చెప్పాలనే మీ ఎంపికను, ప్రస్తుత అంచనాను చూశారో లేదో ఈ బ్రౌజర్ గుర్తుంచుకుంటుంది. అందరికీ మొత్తం ఫలితాలు మాత్రమే చూపిస్తాం.">
         Estimating is optional. The server stores your estimate, submission time and a receipt digest.
-        Your browser remembers your choice for this forecast. Only group results are displayed.
+        Your browser remembers whether you want to estimate first in this area and whether you’ve
+        seen the current forecast. Only group results are displayed.
       </p>
       <p
         data-te="నివాసుల పేజీని తెరిచిన లేదా మళ్లీ లోడ్ చేసిన ప్రతిసారీ లెక్కిస్తాం. ఒకే వ్యక్తి పలుమార్లు పేజీని చూడవచ్చు. వివరాలు వాటంతట అవే మారినప్పుడు లేదా నమూనాను చూసినప్పుడు లెక్క పెరగదు. మొత్తం సంఖ్య, లెక్కింపు మొదలైన సమయం మాత్రమే భద్రపరుస్తాం."

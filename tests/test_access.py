@@ -19,9 +19,12 @@ class AssetLinks(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links = set()
+        self.controls = {}
 
     def handle_starttag(self, tag, attrs):
         fields = dict(attrs)
+        if tag in ("button", "input") and "id" in fields:
+            self.controls[fields["id"]] = fields
         if tag == "link":
             roles = (fields.get("rel") or "").lower().split()
         elif tag in ("a", "img"):
@@ -72,6 +75,21 @@ class AccessTests(unittest.TestCase):
                 with self.subTest(base=base, field=field):
                     url = urljoin(base, "manifest.webmanifest")
                     self.assertEqual(urljoin(url, manifest[field]), base)
+
+    def test_resident_controls_and_comparison_default(self):
+        page = self.get_asset(dashboard, "text/html").text
+        top, rest = page.split('<div id="dashboard"', 1)
+        main, footer = rest.split("<footer>", 1)
+        footer = footer.split("</footer>", 1)[0]
+        self.assertIn('id="open-alerts"', top)
+        self.assertEqual(page.count('id="show-qr"'), 1)
+        self.assertIn('id="show-qr"', footer)
+        self.assertIn('id="share-dialog"', rest)
+        parser = AssetLinks()
+        parser.feed(main)
+        toggle = parser.controls["estimate-first"]
+        self.assertEqual(toggle["type"], "checkbox")
+        self.assertNotIn("checked", toggle)
 
     def test_shared_address_and_cached_layout_match_the_release(self):
         page = self.get_asset(dashboard, "text/html").text

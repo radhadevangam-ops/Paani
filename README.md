@@ -15,13 +15,13 @@ PAANI estimates the next **reported water arrival** in one locality at a time. A
 * **Arrival history** shows the most recent 250 reports by arrival time. When several months are available, use the month menu to narrow the list. The forecast and the time gap between consecutive reports are independent of this filter. **Forecast checks** replays reported arrival times. **Saved forecasts** compares estimates issued in advance with later reports. The two sets of results answer different questions.
 * If several people report the same supply, tap **Group by arrival** in **Arrival history** to see the time used for each supply, how many reports contributed, and the gap to the preceding supply. Tap again to see individual reports. PAANI assigns each grouped arrival to the month of its middle time in IST.
 * A forecast marked **early** was before the reported arrival, so someone relying on it might wait. A **late** estimate could mean missing water. Errors under 30 seconds count as on time. Error averages still include those small differences. Scores compare against reports, which can be incomplete or incorrect.
-* The tracker refreshes roughly every two minutes while visible and idle. During a break of one or two full days, **No new report yet** can show the previous clock estimate for context. PAANI never inserts a supply for an empty date. Never rely on this tracker as an official supply schedule.
+* The tracker refreshes roughly every two minutes while visible and idle. When a time is available, the dashboard highlights it in yellow. After the estimate or its window passes, **Past estimate** keeps its original date and uses a lighter yellow. A time calculated from older reports can describe a past date even if those reports were submitted today. PAANI never inserts a supply for an empty date. Never rely on this tracker as an official supply schedule.
 
 The simulation uses synthetic reports so that you can try a missed arrival without adding anything to the resident database. Use the resident form only for actual arrivals in the selected locality.
 
 ### Share and install
 
-Open the [resident page](https://radhadevangam-ops.github.io/Paani/) and tap **Share QR** to show or save the [QR code](https://radhadevangam-ops.github.io/Paani/frontend/PAANI-QR.png). It opens the public resident page without any simulation, preview or tracking parameters. If the public address changes, regenerate the QR image and update the resident link in the dashboard.
+Open the [resident page](https://radhadevangam-ops.github.io/Paani/) and tap **Share QR code** at the bottom of the page to show or save the [QR code](https://radhadevangam-ops.github.io/Paani/frontend/PAANI-QR.png). It opens the public resident page without any simulation, preview or tracking parameters. If the public address changes, regenerate the QR image and update the resident link in the dashboard.
 
 Tap **Add to Home Screen** to use the browser's install prompt or see instructions for Safari and Chrome. When opening a link from a messaging app, switch to the system browser first. The home screen icon opens the resident dashboard. Live reports need an internet connection. The service worker displays opted-in alerts. Reports, forecasts and personal data stay out of its cache. It never queues submissions.
 
@@ -102,7 +102,7 @@ All examples use synthetic December 2026 times. The browser can keep the scenari
 
 ## PAANI vs residents
 
-When a saved forecast is still ahead, choose **Estimate first** to enter a future time in IST within 30 days, or **Show PAANI’s estimate** to skip. The dashboard hides the prediction until a choice is made. The report form remains available. The preview and simulation do not accept estimates.
+Residents see PAANI’s forecast when they open the page. To take part in the optional comparison, select **Let me estimate first on future forecasts** in **PAANI vs residents**. The preference applies to this browser and locality. A forecast already seen on that browser stays visible. On the next eligible round, choose **Estimate first** to enter a future time in IST within 30 days, or **Show PAANI’s estimate** to skip. The report form remains available. The preview and simulation do not accept estimates.
 
 The server accepts an estimate only while the saved forecast is pending and before its predicted time. Once an arrival is reported, it also excludes estimates submitted at or after the actual arrival. Revised, late and excluded forecasts do not count. The comparison uses only matched resident arrivals with eligible estimates. First it averages absolute resident errors within each arrival, then averages across arrivals. PAANI is scored on the same arrivals, each with equal weight. Lower mean absolute error is better.
 
@@ -124,7 +124,7 @@ The public pilot uses **Mandalapalli**. On a new installation set a general supp
 
 ### Stored forecasts
 
-[The database code](backend/store.py) serializes reports by locality. An arrival and its forecast update share one transaction. Identical arrival instants are rejected. If the next estimate is already past, the service never backdates one. The ledger shows up to 25 recent entries. Its summary covers all eligible matches in this locality.
+[The database code](backend/store.py) serializes reports by locality. An arrival and its forecast update share one transaction. Repeat reports at the same instant stay in history and count once in the calculation. If the next estimate is already past, the service never backdates one. The ledger shows up to 25 recent entries. Its summary covers all eligible matches in this locality.
 
 | State | Meaning |
 | --- | --- |

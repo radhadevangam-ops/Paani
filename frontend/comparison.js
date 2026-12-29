@@ -4,8 +4,19 @@
 const comparison = (() => {
   const memory = new Map();
   const keyFor = (lid) => "paani-round-v1-" + lid;
+  const preferenceKey = (lid) => "paani-estimate-first-" + lid;
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   let editing;
+
+  function estimateFirst(lid) {
+    const key = preferenceKey(lid);
+    if (!memory.has(key)) {
+      try {
+        memory.set(key, localStorage.getItem(key) === "1");
+      } catch {}
+    }
+    return memory.get(key) || false;
+  }
 
   function choice(lid, id) {
     let record;
@@ -34,7 +45,7 @@ const comparison = (() => {
   }
   function concealed() {
     const pending = openRound();
-    return Boolean(pending && !choice(select.value, pending.id).done);
+    return Boolean(pending && estimateFirst(select.value) && !choice(select.value, pending.id).done);
   }
 
   function draw() {
@@ -42,7 +53,15 @@ const comparison = (() => {
     $("comparison").hidden = demo || !summary;
     if (demo || !summary) return;
     const current = openRound();
-    const done = current && choice(select.value, current.id).done;
+    const first = estimateFirst(select.value);
+    $("estimate-first").parentElement.hidden = preview;
+    $("estimate-first").checked = first;
+    let done = current && choice(select.value, current.id).done;
+    // Once displayed, this round cannot be entered as a blind estimate.
+    if (current && !done && !first) {
+      done = "seen";
+      remember(select.value, { id: current.id, done });
+    }
     let note;
     if (done === "saved") {
       note = t(
@@ -54,10 +73,15 @@ const comparison = (() => {
         "You can submit a time before viewing the forecast. This is optional.",
         "PAANI అంచనా చూడటానికి ముందు మీ అంచనా పంపవచ్చు. ఇది మీ ఇష్టం.",
       );
-    } else {
+    } else if (first && !preview) {
       note = t(
         "You can estimate first when the next forecast opens.",
         "తదుపరి అంచనా సిద్ధమైనప్పుడు ముందుగా మీ అంచనా పంపవచ్చు.",
+      );
+    } else {
+      note = t(
+        "See how close both estimates were to reported arrivals.",
+        "నివాసుల అంచనాలు, PAANI అంచనాలు నీరు వచ్చిన సమయానికి ఎంత దగ్గరగా ఉన్నాయో చూడండి.",
       );
     }
     const n = summary.matched_events;
@@ -84,6 +108,14 @@ const comparison = (() => {
     const input = $("estimate-time");
     const submit = $("submit-estimate");
     const fail = (text) => set("estimate-error", text);
+    $("estimate-first").onchange = (event) => {
+      const key = preferenceKey(select.value);
+      memory.set(key, event.target.checked);
+      try {
+        localStorage.setItem(key, event.target.checked ? "1" : "0");
+      } catch {}
+      render(state);
+    };
     $("show-estimate").onclick = () => {
       const current = openRound();
       if (current && concealed()) remember(select.value, { id: current.id, done: "seen" });
@@ -152,7 +184,9 @@ const comparison = (() => {
     };
 
     window.addEventListener("storage", (event) => {
-      if (event.key !== keyFor(select.value) || demo || !state) return;
+      if (event.key === preferenceKey(select.value)) memory.delete(event.key);
+      else if (event.key !== keyFor(select.value)) return;
+      if (demo || !state) return;
       if (dialog.open && !concealed()) dialog.close();
       render(state);
     });
