@@ -20,7 +20,7 @@ from .forecast import IST
 from .guard import PublicGuard, ResidentCors
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.15.0")
+app = FastAPI(title="PAANI", version="2.16.0")
 app.add_middleware(PublicGuard)
 app.add_middleware(ResidentCors)
 app.include_router(visits.router)
@@ -195,10 +195,8 @@ def add_report(report: SupplyReport, background_tasks: BackgroundTasks):
         )
     token = secrets.token_urlsafe(32)
     with store.connect() as db:
-        report_id, repeated = store.save_report(db, report)
-        db.execute(
-            "UPDATE public.reports SET undo_hash=%s WHERE id=%s",
-            (sha256(token.encode()).digest(), report_id),
+        report_id, repeated = store.save_report(
+            db, report, undo_hash=sha256(token.encode()).digest()
         )
     # Only committed resident arrivals can notify. Never hold up a report for delivery.
     if not repeated and report.duration_minutes is None and now - report.actual_arrival < alerts.FRESH:

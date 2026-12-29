@@ -17,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.15.0" />
+    <link rel="icon" href="drop.svg?v=2.16.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.15.0" />
-    <link rel="stylesheet" href="style.css?v=2.15.0" />
-    <script src="comparison.js?v=2.15.0" defer></script>
-    <script src="script.js?v=2.15.0" defer></script>
-    <script src="access.js?v=2.15.0" defer></script>
-    <script src="alerts.js?v=2.15.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.16.0" />
+    <link rel="stylesheet" href="style.css?v=2.16.0" />
+    <script src="comparison.js?v=2.16.0" defer></script>
+    <script src="script.js?v=2.16.0" defer></script>
+    <script src="access.js?v=2.16.0" defer></script>
+    <script src="alerts.js?v=2.16.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.15.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.16.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -205,9 +205,9 @@
                   <button type="button" id="prev-day" aria-label="Previous day">
                     <svg aria-hidden="true"><use href="#arrow" /></svg>
                   </button>
-                  <span class="report-control">
+                  <label for="arrival-date" class="report-control">
                     <input type="date" id="arrival-date" min="2000-01-01" required />
-                  </span>
+                  </label>
                   <button type="button" id="next-day" aria-label="Next day" disabled>
                     <svg aria-hidden="true"><use href="#arrow" /></svg>
                   </button>
@@ -217,7 +217,7 @@
                 <label for="arrival-time">
                   <span data-te="సమయం (IST)">Time (IST)</span>
                   <span class="report-control">
-                    <input type="time" id="arrival-time" required />
+                    <input type="time" id="arrival-time" aria-describedby="suggestion-label" required />
                   </span>
                 </label>
                 <label for="duration">
@@ -227,6 +227,10 @@
                       inputmode="numeric" min="1" max="1440" step="1" placeholder="e.g. 30" />
                   </span>
                 </label>
+              </div>
+              <div id="time-suggestions" role="group" aria-labelledby="suggestion-label" hidden>
+                <span id="suggestion-label"></span>
+                <div id="reported-times"></div>
               </div>
               <p class="hint" id="duration-hint" data-te="వ్యవధి తెలియకపోయినా, ఇంకా నీరు వస్తున్నా ఖాళీగా ఉంచండి.">
                 Leave duration blank if unknown or if water is still running.
@@ -405,11 +409,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png?v=2.15.0" width="225" height="225" alt="PAANI QR code" />
+        <img id="qr-image" src="PAANI-QR.png?v=2.16.0" width="225" height="225" alt="PAANI QR code" />
         <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png?v=2.15.0" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.16.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>

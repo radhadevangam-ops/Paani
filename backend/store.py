@@ -10,6 +10,8 @@ from psycopg.rows import dict_row
 from .forecast import HALF_MINUTE, empty_summary, forecast, score
 from .schedule import half, opposite_reference
 
+TIMING_LIMIT = 250
+
 
 def connect():
     url = os.getenv("DATABASE_URL")
@@ -48,16 +50,16 @@ def history(db, lid, source="resident", *, include_excluded=False):
 
 def timing_history(db, lid, source="resident", rows=None):
     """Keep the last 250 distinct starts even when one time is reported repeatedly."""
-    if rows is not None and len(rows) < 250:
+    if rows is not None and len(rows) < TIMING_LIMIT:
         return rows
     return db.execute(
         """
         SELECT DISTINCT ON (actual_arrival) actual_arrival, duration_minutes,
                count(*) OVER (PARTITION BY actual_arrival) AS report_count
         FROM public.reports WHERE locality_id=%s AND source=%s AND NOT excluded
-        ORDER BY actual_arrival DESC, id ASC LIMIT 250
+        ORDER BY actual_arrival DESC, id ASC LIMIT %s
         """,
-        (lid, source),
+        (lid, source, TIMING_LIMIT),
     ).fetchall()
 
 
@@ -165,7 +167,7 @@ def first_at(db, lid, arrival):
     ).fetchone()
 
 
-def save_report(db, report):
+def save_report(db, report, *, undo_hash=None):
     lid = report.locality_id
     check_locality(db, lid, lock=True)  # Serialize reports for this locality only.
     arrival = report.actual_arrival
@@ -173,49 +175,62 @@ def save_report(db, report):
     # Recheck against this locality under the same lock as the insert. An
     # unconfirmed clock flip must not save, score a forecast or send a push.
     period = half(arrival)
-    if not repeated and getattr(report, "confirmed_period", None) != period:
-        prior = [r["actual_arrival"] for r in reversed(timing_history(db, lid))]
-        reference = opposite_reference(prior, arrival)
-        if reference:
-            raise HTTPException(409, {
-                "code": "check_period", "period": period, "reference": reference.isoformat()
-            })
+    if not repeated:
+        timing = timing_history(db, lid)
+        if getattr(report, "confirmed_period", None) != period:
+            prior = [r["actual_arrival"] for r in reversed(timing)]
+            reference = opposite_reference(prior, arrival)
+            if reference:
+                raise HTTPException(409, {
+                    "code": "check_period", "period": period, "reference": reference.isoformat()
+                })
+    # The unique pending index permits at most one match per locality.
+    # Save the undo digest and fetch the pending round in the same trip.
     row = db.execute(
         """
-        INSERT INTO public.reports (locality_id, actual_arrival, duration_minutes,
-                                    source, received_at)
-        VALUES (%s, %s, %s, 'resident', clock_timestamp()) RETURNING id
-    """,
-        (lid, arrival, report.duration_minutes),
+        WITH saved AS (
+            INSERT INTO public.reports (locality_id, actual_arrival, duration_minutes,
+                                        source, received_at, undo_hash)
+            VALUES (%s, %s, %s, 'resident', clock_timestamp(), %s)
+            RETURNING id, locality_id, actual_arrival, duration_minutes
+        )
+        SELECT s.id, s.actual_arrival, s.duration_minutes,
+               f.id AS pending_id, f.based_on, f.issued_at
+        FROM saved s LEFT JOIN public.paani_forecasts f
+          ON f.locality_id = s.locality_id AND f.status = 'pending'
+        """,
+        (lid, arrival, report.duration_minutes, undo_hash),
     ).fetchone()
     if repeated:
         # This row has its own undo receipt. It cannot close a round or
         # replace a pending forecast, even when it repeats an older start.
         return row["id"], True
-    pending = db.execute(
-        """SELECT * FROM public.paani_forecasts
-                            WHERE locality_id=%s AND status='pending'""",
-        (lid,),
-    ).fetchone()
-    prediction = calculate(timing_history(db, lid))
+    # No other writer can change this locality while we hold the lock.
+    # The prior distinct starts are newest first, including for backfills.
+    if len(timing) < TIMING_LIMIT:
+        timing.append(row)
+    elif arrival > timing[-1]["actual_arrival"]:
+        timing[-1] = row
+    prediction = calculate(timing)
+    pending_id = row["pending_id"]
     # Recompute the live estimate, but never score a forecast against another
     # account of its own supply. This also covers earlier starts reported later.
     latest = prediction["arrival_groups"][-1]
     in_latest = latest["first"] <= arrival <= latest["last"]
-    if (pending and in_latest
-            and latest["first"] <= pending["based_on"] <= latest["last"]):
+    if (pending_id is not None and in_latest
+            and latest["first"] <= row["based_on"] <= latest["last"]):
         return row["id"], False
-    if pending and in_latest and latest["first"] > pending["based_on"]:
+    if pending_id is not None and in_latest and latest["first"] > row["based_on"]:
         # A late entry for an event before issue cannot demonstrate predictive skill.
-        status = "matched" if arrival > pending["issued_at"] else "late"
+        status = "matched" if arrival > row["issued_at"] else "late"
         db.execute(
             """UPDATE public.paani_forecasts SET status=%s, outcome_report_id=%s
                       WHERE id=%s""",
-            (status, row["id"], pending["id"]),
+            (status, row["id"], pending_id),
         )
-    elif pending:
+    elif pending_id is not None:
         db.execute(
-            "UPDATE public.paani_forecasts SET status='revised' WHERE id=%s", (pending["id"],)
+            "UPDATE public.paani_forecasts SET status='revised' WHERE id=%s", (pending_id,)
         )
     issue(db, lid, prediction)
     return row["id"], False

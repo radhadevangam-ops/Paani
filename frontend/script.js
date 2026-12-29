@@ -58,7 +58,10 @@ let demo = requestedDemo,
   lastRead,
   pending;
 let receipts = [];
-let autoTime = true;
+// An explicit time (including Use now) belongs to the resident until the date changes.
+let timeMode = "today";
+let readVersion = 0;
+let refreshing = false;
 let slowStart = false;
 function readSession(key) {
   try {
@@ -313,17 +316,59 @@ function seed(key) {
   }));
 }
 function fill(gap) {
-  let value;
   if (demo) {
     const latest = state.prediction.latest_arrival || state.reports[0]?.actual_arrival;
-    value = latest ? localInput(Date.parse(latest) + gap * HOUR) : "2026-12-01T06:00";
+    const value = latest ? localInput(Date.parse(latest) + gap * HOUR) : "2026-12-01T06:00";
+    [arrivalDate.value, input.value] = value.split("T");
     $("duration").value = 90;
   } else {
-    autoTime = true;
-    value = localInput(Date.now());
+    timeMode = "today";
+    arrivalDate.value = localDay(Date.now());
+    suggestTimes();
   }
-  [arrivalDate.value, input.value] = value.split("T");
   bounds();
+}
+function selectTime(value) {
+  timeMode = "manual";
+  input.value = value;
+  markTime();
+  message();
+}
+function markTime() {
+  for (const button of $("reported-times").children)
+    button.setAttribute("aria-pressed", String(button.value === input.value));
+}
+function suggestTimes() {
+  const day = arrivalDate.value;
+  const times = new Map();
+  if (!demo && day && state) {
+    // History is ordered by arrival. The newest submission may describe an earlier time.
+    for (const row of [...state.reports].sort((a, b) => b.id - a.id)) {
+      const ms = Date.parse(row.actual_arrival);
+      const [dateKey, time] = localInput(ms).split("T");
+      if (dateKey !== day || ms > Date.now() || times.has(time)) continue;
+      times.set(time, clock(ms));
+      if (times.size === 3) break;
+    }
+  }
+  const list = $("reported-times");
+  $("time-suggestions").hidden = times.size === 0;
+  set("suggestion-label", times.size
+    ? t("Reported times · ", "నమోదైన సమయాలు · ") + date(day + "T00:00:00+05:30")
+    : "");
+  list.replaceChildren();
+  for (const [value, label] of times) {
+    const button = node("button", label);
+    button.type = "button";
+    button.value = value;
+    button.disabled = busy;
+    button.onclick = () => selectTime(value);
+    list.append(button);
+  }
+  const suggestion = list.firstElementChild?.value || "";
+  if (!demo && timeMode !== "manual" && !$("confirm").open && input.value !== suggestion)
+    input.value = suggestion;
+  markTime();
 }
 function bounds() {
   const [today, now] = localInput(Date.now()).split("T");
@@ -338,12 +383,16 @@ function bounds() {
     ? t("Test reports stay out of public history.", "నమూనాలు ప్రజల నివేదికల్లో చేరవు.")
     : day && day >= arrivalDate.min && day < today
       ? t("Earlier arrival · ", "గత సరఫరా · ") + date(day + "T00:00:00+05:30", true)
-      : t("Enter today’s arrival or choose an earlier date.", "ఈ రోజు లేదా గతంలో నీరు వచ్చిన తేదీని ఎంచుకోండి."));
+      : !$("time-suggestions").hidden
+        ? t("Check the suggested time or enter when water reached you.",
+            "సూచించిన సమయాన్ని చూడండి లేదా మీ ఇంటికి నీరు వచ్చిన సమయాన్ని నమోదు చేయండి.")
+        : t("Enter today’s arrival or choose an earlier date.", "ఈ రోజు లేదా గతంలో నీరు వచ్చిన తేదీని ఎంచుకోండి."));
 }
 function dayChanged() {
-  // A time filled automatically for today is not evidence of a past arrival.
-  if (!demo && autoTime && arrivalDate.value !== localDay(Date.now())) input.value = "";
-  autoTime = false;
+  if (!demo) {
+    timeMode = "selected";
+    suggestTimes();
+  }
   bounds();
   message();
 }
@@ -373,6 +422,7 @@ function lock(on) {
   ])
     el.disabled = on;
   $("lang").disabled = on && !opening();
+  $("refresh").disabled = on || refreshing;
   if (opening() && !demo) {
     arrivalDate.disabled = input.disabled = $("duration").disabled = $("now").disabled = false;
   }
@@ -804,10 +854,12 @@ function render(data) {
   drawHistory();
   drawChecks(data.prediction);
   if (!demo) {
+    suggestTimes();
+    bounds();
     drawLedger(data);
     drawReceipts();
     set("updated", t("Updated ", "తాజా వివరాలు ") + clock(lastRead) + " IST");
-  }
+  } else $("time-suggestions").hidden = true;
   $("dashboard").hidden = false;
 }
 function activate(tab, focus = false) {
@@ -875,11 +927,33 @@ async function recordPageView() {
     // A counter outage must never interrupt water reports.
   }
 }
-async function refreshData() {
-  const data = await api("/localities/" + select.value + "/overview");
-  lastRead = Date.now();
-  render(data);
-  void recordPageView();
+async function refreshData({ background = false, saved = false } = {}) {
+  const version = ++readVersion;
+  const lid = select.value;
+  refreshing = true;
+  $("refresh").disabled = true;
+  if (saved) set("updated", t("Updating forecast…", "అంచనా సవరిస్తున్నాం…"));
+  try {
+    const data = await api("/localities/" + lid + "/overview");
+    // A newer save, undo or area selection can overtake an outstanding read.
+    if (version !== readVersion || lid !== select.value) return;
+    lastRead = Date.now();
+    render(data);
+    void recordPageView();
+  } catch (err) {
+    if (version !== readVersion || lid !== select.value) return;
+    if (!background) throw err;
+    if (saved) set("updated", t("Refresh needed", "మళ్లీ లోడ్ చేయండి"));
+    warn(saved ? Error(t(
+      "Change saved. Refresh to update the forecast and history.",
+      "మార్పు నమోదైంది. తాజా అంచనా, చరిత్ర కోసం మళ్లీ లోడ్ చేయండి.",
+    )) : err);
+  } finally {
+    if (version === readVersion) {
+      refreshing = false;
+      $("refresh").disabled = busy;
+    }
+  }
 }
 async function replay(reports) {
   const data = await api("/demo/replay", { reports });
@@ -889,6 +963,11 @@ async function replay(reports) {
 }
 async function load(reset = true) {
   if (busy || !select.value) return;
+  if (!reset && state && !demo) {
+    if (refreshing) return;
+    $("notice").hidden = true;
+    return refreshData({ background: true });
+  }
   lock(true);
   $("notice").hidden = true;
   if (reset) {
@@ -923,7 +1002,7 @@ async function init() {
   $("practice").hidden = demo;
   $("access").hidden = demo;
   $("show-qr").hidden = demo;
-  if (!demo && autoTime && !arrivalDate.value) fill();
+  if (!demo && timeMode === "today" && !arrivalDate.value) fill();
   slowStart = false;
   setLabels();
   const reminder = setTimeout(() => {
@@ -998,22 +1077,15 @@ async function init() {
     lock(false);
   }
 }
-async function afterWrite(ok) {
+function afterWrite(ok) {
   message(ok);
   activate($("tab-arrivals"));
   drawReceipts();
-  try {
-    await refreshData();
-  } catch {
-    warn(
-      Error(
-        t(
-          "Change saved. Refresh to update the history.",
-          "మార్పు నమోదైంది. తాజా చరిత్ర కోసం మళ్లీ ప్రయత్నించండి.",
-        ),
-      ),
-    );
-  }
+  drawHistory();
+  suggestTimes();
+  // The receipt confirms the write. The next entry can start while PAANI
+  // refreshes the authoritative grouping, forecast and comparison scores.
+  void refreshData({ background: true, saved: true });
 }
 async function undo(r) {
   if (busy || demo) return;
@@ -1025,7 +1097,8 @@ async function undo(r) {
       undo_token: r.undo_token,
     });
     receipts = receipts.filter((item) => item !== r);
-    await afterWrite(t("Report removed from public history.", "నివేదికను చరిత్ర నుంచి తీసేశాం."));
+    state.reports = state.reports.filter((item) => item.id !== r.report_id);
+    afterWrite(t("Report removed from public history.", "నివేదికను చరిత్ర నుంచి తీసేశాం."));
   } catch (err) {
     if (err.status === 404) receipts = receipts.filter((item) => item !== r);
     drawReceipts();
@@ -1038,7 +1111,9 @@ async function submit(entry) {
   if (busy) return;
   lock(true);
   $("notice").hidden = true;
-  message(t("Saving…", "నమోదు చేస్తున్నాం…"));
+  message();
+  const label = $("submit-label").textContent;
+  set("submit-label", t("Saving…", "నమోదు చేస్తున్నాం…"));
   try {
     if (demo) {
       const rows = state.reports.map(({ actual_arrival, duration_minutes }) => ({
@@ -1056,14 +1131,18 @@ async function submit(entry) {
       form.reset();
       const saved = Date.parse(entry.actual_arrival);
       const earlier = localDay(saved) < localDay(Date.now());
-      if (earlier) {
-        // Keep the calendar open on the right month for the next entry.
-        autoTime = false;
-        arrivalDate.value = localDay(saved);
-        bounds();
-      } else fill();
+      // Mirror only a server-confirmed row. Keep private undo details out of history.
+      state.reports = [
+        { id: receipt.report_id, actual_arrival: entry.actual_arrival,
+          duration_minutes: entry.duration_minutes, added_later: earlier },
+        ...state.reports.filter((row) => row.id !== receipt.report_id),
+      ].sort((a, b) => Date.parse(b.actual_arrival) - Date.parse(a.actual_arrival) || b.id - a.id)
+        .slice(0, 250);
+      timeMode = earlier ? "selected" : "today";
+      arrivalDate.value = localDay(saved);
+      bounds();
       historyMonth.value = "";
-      await afterWrite(receipt.same_time
+      afterWrite(receipt.same_time
         ? t("Report saved. Matching times count as one arrival.",
             "నివేదిక నమోదైంది. ఒకే సమయానికి వచ్చిన నివేదికలను ఒకే సరఫరాగా లెక్కిస్తాం.")
         : earlier
@@ -1076,6 +1155,7 @@ async function submit(entry) {
       reviewReport(entry, err.periodCheck);
     } else message(err.message, true);
   } finally {
+    set("submit-label", label);
     lock(false);
   }
 }
@@ -1112,6 +1192,7 @@ form.onsubmit = (event) => {
   reviewReport({ ...entry, locality_id: Number(select.value), source: "resident" });
 };
 function reviewReport(entry, check = null) {
+  timeMode = "manual";
   const ms = Date.parse(entry.actual_arrival);
   pending = check ? { ...entry, confirmed_period: check.period } : entry;
   set("confirm-title", check ? t("Check AM or PM", "AM లేదా PM సరిచూడండి")
@@ -1156,18 +1237,30 @@ $("confirm").onclose = () => {
   if (!$("confirm").open) pending = null;
 };
 $("now").onclick = () => {
-  fill();
-  message();
+  const [today, now] = localInput(Date.now()).split("T");
+  arrivalDate.value = today;
+  selectTime(now);
+  suggestTimes();
+  bounds();
 };
 $("prev-day").onclick = () => shiftDay(-1);
 $("next-day").onclick = () => shiftDay(1);
-arrivalDate.onfocus = input.onfocus = bounds;
+arrivalDate.onfocus = bounds;
+input.onfocus = () => {
+  bounds();
+  if (!demo && state && !busy && !refreshing && Date.now() - lastRead >= 15000)
+    void load(false);
+};
 arrivalDate.oninput = arrivalDate.onchange = dayChanged;
 input.oninput = input.onchange = () => {
-  autoTime = false;
+  timeMode = "manual";
+  markTime();
   message();
 };
-$("duration").oninput = () => message();
+$("duration").oninput = () => {
+  if (input.value) timeMode = "manual";
+  message();
+};
 select.onchange = () => load();
 $("reset-demo").onclick = () => load();
 document.querySelectorAll("[data-gap]").forEach((btn) => (btn.onclick = () => fill(Number(btn.dataset.gap))));
@@ -1202,7 +1295,8 @@ $("privacy").onclick = () => about(true);
 $("dismiss").onclick = () => $("about").close();
 function tick() {
   if (demo || !state || busy || document.hidden || $("confirm").open || $("estimate-dialog").open) return;
-  if (autoTime && !form.contains(document.activeElement)) fill();
+  if (timeMode === "today" && !form.contains(document.activeElement) &&
+      arrivalDate.value !== localDay(Date.now())) fill();
   else bounds();
   if (!$("round-actions").hidden && !comparison.concealed()) render(state);
   else drawEstimate(state.prediction);

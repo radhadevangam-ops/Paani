@@ -6,7 +6,7 @@
 }
 :root {
   --ink: var(--navy);
-  --lemon: #ffeb64;
+  --lemon: #ffea19;
   --muted: #495f78;
   --blue: #184f88;
   --navy: #102d54;
@@ -420,7 +420,7 @@ dialog {
 .hero {
   flex: 1;
   position: relative;
-  background: #d4f1ff url(village.webp?v=2.15.0) no-repeat right 32%/cover;
+  background: #d4f1ff url(village.webp?v=2.16.0) no-repeat right 32%/cover;
   min-height: 310px;
   display: flex;
   flex-direction: column;
@@ -465,7 +465,7 @@ dialog {
   margin: 10px 0 5px;
 }
 #prediction.has-time.past {
-  background: #fff3ac;
+  background: #fff084;
 }
 #day {
   font-weight: 650;
@@ -701,9 +701,9 @@ label,
   flex: 1 1 0%;
   min-width: 0;
   min-height: 0;
-  height: 100%;
+  height: 1.5em;
   margin: 0;
-  padding: 11px 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -712,10 +712,16 @@ label,
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
+.report-control #duration {
+  height: 100%;
+}
 .report-control input:focus-visible {
   outline: none;
 }
 #report-form input::-webkit-date-and-time-value {
+  display: flex;
+  align-items: center;
+  height: 1.5em;
   text-align: left;
   margin: 0;
   min-width: 0;
@@ -724,6 +730,34 @@ label,
 #arrival-time::-webkit-calendar-picker-indicator {
   cursor: pointer;
   margin: 0;
+}
+#time-suggestions {
+  grid-column: 1/-1;
+  margin: 4px 0 10px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+#reported-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+#reported-times button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  border-radius: 10px;
+  padding: 5px 7px;
+  background: #eef8ff;
+  color: #14598b;
+  border: 1px solid #c8e2f4;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+#reported-times button[aria-pressed="true"] {
+  background: var(--glacier);
+  border-color: var(--blue);
+  color: var(--navy);
 }
 .hint {
   font-size: 0.84rem;
@@ -744,7 +778,7 @@ label,
 }
 .primary:hover {
   color: var(--navy);
-  background: #ffe337;
+  background: #ffda00;
 }
 #save {
   margin-top: auto;

@@ -290,6 +290,35 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(p["arrival_groups"][-1]["report_count"], 251)
         self.assertEqual(p["predicted_next_arrival"], before["prediction"]["predicted_next_arrival"])
 
+    def test_single_history_read_matches_database_at_distinct_start_limit(self):
+        # All times are in the same morning, well before any forecast could be issued.
+        start = datetime(2020, 1, 1, 1, tzinfo=timezone.utc)
+        with store.connect() as db:
+            db.execute("""INSERT INTO public.reports(locality_id, actual_arrival)
+                          SELECT %s, %s + n * interval '1 minute' FROM generate_series(1, 250) n""",
+                       (self.lid, start))
+        # Before the oldest, inside the window, and after the newest.
+        for minutes in (0, 125.5, 251):
+            with (
+                patch.object(store, "timing_history", wraps=store.timing_history) as history,
+                patch.object(store, "issue", wraps=store.issue) as issue,
+            ):
+                result = self.post(start + timedelta(minutes=minutes))
+                self.assertEqual(result.status_code, 201, result.text)
+                history.assert_called_once()
+                issue.assert_called_once()
+                prediction = issue.call_args.args[2]
+            with store.connect() as db:
+                fresh = store.timing_history(db, self.lid)
+            self.assertEqual(len(fresh), 250)
+            self.assertEqual(prediction, store.calculate(fresh))
+        # A repeated report still matches even outside the retained timing window.
+        with patch.object(store, "timing_history") as history:
+            result = self.post(start)
+            self.assertEqual(result.status_code, 201, result.text)
+            self.assertTrue(result.json()["same_time"])
+            history.assert_not_called()
+
     def test_rename_preserves_history(self):
         self.seed()
         name = "Renamed-" + secrets.token_hex(5)

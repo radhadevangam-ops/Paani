@@ -91,7 +91,7 @@ class PublicTests(unittest.TestCase):
     def test_receipt_is_returned_once_and_only_digest_is_stored(self):
         with (
             patch("backend.store.connect") as connect,
-            patch("backend.store.save_report", return_value=(7, False)),
+            patch("backend.store.save_report", return_value=(7, False)) as save,
             patch("backend.store.check_locality") as locality,
             patch("backend.store.moderate") as moderate,
             patch("backend.alerts.notify_arrival") as notify,
@@ -104,7 +104,8 @@ class PublicTests(unittest.TestCase):
             self.assertEqual(len(token), 43)
             digest = sha256(token.encode()).digest()
             notify.assert_called_once_with(1, 7)
-            self.assertEqual(db.execute.call_args.args[1], (digest, 7))
+            self.assertEqual(save.call_args.kwargs["undo_hash"], digest)
+            db.execute.assert_not_called()  # No follow-up UPDATE to attach the digest.
             db.execute.return_value.fetchone.return_value = {"undo_hash": digest}
             receipt = {"locality_id": 1, "undo_token": token}
             r = self.client.post("/reports/7/undo", json=receipt)
