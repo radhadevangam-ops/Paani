@@ -1,12 +1,12 @@
 """Forecast the next *reported* arrival. All intervals and errors are in hours."""
 
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from itertools import pairwise
 from math import ceil
 from statistics import mean, median, pstdev
 
-from .schedule import IST, clock_choice, compact_dates, half
+from .schedule import IST, clock_choice, compact_dates, half, hour
 
 GROUP = timedelta(minutes=45)
 OVERLAP_LIMIT = timedelta(hours=1)
@@ -22,6 +22,8 @@ MATCH_LOOKBACK = 42  # completed transitions, not calendar days
 MAX_MATCHES = 7
 MIN_MATCHES = 3
 CHECK_LOOKBACK = 21
+MAX_EVENTS = 250
+WEEKDAY_WEEKS = 8
 
 
 def score(delta):
@@ -136,21 +138,77 @@ def spread(values):
     return max(values) - min(values)
 
 
-def weekday_gap(events):
-    """Require three entire weeks, one arrival per IST date, with stable weekdays."""
-    if len(events) < 21:
+def weekday_estimate(events, target):
+    """Return a conditional IST time, or zero samples for an unsupported day
+    within a weekly schedule. None means no calendar pattern was established.
+    """
+    if len(events) < 9:
         return None
-    days = [e.astimezone(IST) for e in events[-21:]]
-    if any((b.date() - a.date()).days != 1 for a, b in zip(days, days[1:])):
+    # Dates with multiple supplies have no single representative clock. Never
+    # treat two supplies or a busy cluster of reports as two weeks of evidence.
+    by_date = {}
+    for event in reversed(events):
+        day = event.astimezone(IST).date()
+        age = (target - day).days
+        if age > 7 * WEEKDAY_WEEKS:
+            break
+        if age > 0:
+            by_date[day] = None if day in by_date else hour(event)
+    if not by_date or next(iter(by_date.values())) is None:
         return None
-    clocks = [d.hour + d.minute / 60 + d.second / 3600 for d in days]
-    by_day = [clocks[i::7] for i in range(7)]
-    if any(spread(group) > JITTER_HOURS for group in by_day):
+
+    history = [[] for _ in range(7)]
+    for day, clock in by_date.items():
+        history[day.weekday()].append((day, clock))
+    stable = {}
+    for weekday, records in enumerate(history):
+        if len(records) < 2 or (target - records[0][0]).days > 21:
+            continue
+        # A conflicting recent time breaks the run. Two consistent new weeks
+        # can establish a changed schedule without waiting for old data to age out.
+        run = []
+        for _, clock in records:
+            if clock is None or spread(run + [clock]) > JITTER_HOURS:
+                break
+            run.append(clock)
+        if len(run) >= 2:
+            stable[weekday] = run
+
+    # Two coincidental Tuesdays alone are weak evidence. Require a calendar
+    # pattern across several days and avoid overriding a steady or split supply.
+    repeated = sum(len(records) >= 2 for records in history)
+    samples = stable.get(target.weekday())
+    if len(stable) < 4 or len(stable) * 3 < repeated * 2:
         return None
-    if spread([median(group) for group in by_day]) < 2:
+    if not any(len(run) >= 3 for run in stable.values()):
         return None
-    # Tomorrow has the weekday of the first observation in this 21-day slice.
-    return 24 - clocks[-1] + median(by_day[0])
+    if spread([median(run) for run in stable.values()]) < 2:
+        return None
+    # A large new shift can signal that the whole schedule has changed.
+    # A modest delay on Monday shouldn't discard the evidence for Tuesday.
+    latest = history[next(iter(by_date)).weekday()]
+    if len(latest) >= 2 and latest[1][1] is not None and abs(latest[0][1] - latest[1][1]) >= 3:
+        return None
+    if not samples:
+        return {"predicted_at": None, "samples": 0}
+    when = datetime.combine(target, time.min, IST) + timedelta(hours=median(samples))
+    return {"predicted_at": when, "samples": len(samples)}
+
+
+def weekday_outlook(prediction, now):
+    """A separate, unscored hint for today after one or two blank dates."""
+    latest = prediction["latest_arrival"]
+    if not latest or not prediction["predicted_next_arrival"]:
+        return None
+    today = now.astimezone(IST).date()
+    if (today - latest.astimezone(IST).date()).days not in (2, 3):
+        return None
+    end = (prediction["recent_gap_example"] or {}).get("end")
+    if (end or prediction["prediction_window_end"] or prediction["predicted_next_arrival"]) > now:
+        return None
+    events = [g["actual_arrival"] for g in prediction["arrival_groups"]]
+    outlook = weekday_estimate(events, today)
+    return outlook if outlook and outlook["samples"] and outlook["predicted_at"] > now else None
 
 
 def cycle_gap(history):
@@ -195,17 +253,19 @@ def similar_start_gap(events):
 
 def select(history, events, errors):
     options = candidates(history)
-    weekly = weekday_gap(events)
-    if weekly is not None:
-        return "weekday", weekly, 7, options
+    tomorrow = events[-1].astimezone(IST).date() + timedelta(days=1)
+    weekly = weekday_estimate(events, tomorrow)
+    if weekly and weekly["samples"]:
+        gap = (weekly["predicted_at"] - events[-1]).total_seconds() / 3600
+        return "weekday", gap, 7, options, weekly["samples"]
     gap, period = cycle_gap(history)
     if period:
-        return "cycle", gap, period, options
+        return "cycle", gap, period, options, None
     # The charts show overall MAE. Selection puts more weight on recent misses.
     method = "median"
     if len(errors["median"]) >= MIN_CHECKS:
         method = min(METHODS, key=lambda key: round(weighted(errors[key], ERROR_DECAY), 9))
-    return method, options[method], None, options
+    return method, options[method], None, options, 0 if weekly else None
 
 
 def evaluate_intervals(intervals, events, compact, counts, skipped):
@@ -214,10 +274,11 @@ def evaluate_intervals(intervals, events, compact, counts, skipped):
     audit = {key: [] for key in errors}
     trials = []
     gains = []
+    weekday_errors = []
     for i in range(min(2, len(intervals)), len(intervals) + 1):
         known = events[:i + 1]
         # Weekdays always use real dates. All other rules learn without empty days.
-        method, baseline, period, estimates = select(intervals[:i], known, errors)
+        method, baseline, period, estimates, samples = select(intervals[:i], known, errors)
         prediction = baseline
         similar = None if period else similar_start_gap(compact[:i + 1])
         if similar is not None:
@@ -227,17 +288,27 @@ def evaluate_intervals(intervals, events, compact, counts, skipped):
         replacement, slot, evidence = clock_choice(known, counts[:i + 1], prediction, period)
         if replacement is not None:
             method, prediction, period = "recent_clock", replacement, None
+        if samples == 0:
+            # Keep a numerical fallback for scoring. A clock inherited from
+            # another weekday would be misleading on the resident dashboard.
+            slot, evidence = None, "weekday_unknown"
         if i == len(intervals):
             if similar is not None:
                 estimates["similar_start"] = similar
             if replacement is not None:
                 estimates[method] = prediction
-            return errors["policy"], audit, trials, (method, prediction, period, estimates, slot, evidence)
+            # A Tuesday forecast cannot be calibrated against a Wednesday
+            # arrival. Retain every miss in the audit, including skipped dates.
+            window_errors = weekday_errors if method == "weekday" else errors["policy"]
+            return window_errors, audit, trials, (method, prediction, period, estimates, slot, evidence, samples)
 
         # The outcome enters only after the choice. A skipped date still
         # counts in the public error metrics and never moves an issued forecast.
         actual = intervals[i]
         elapsed = (events[i + 1] - events[i]).total_seconds() / 3600
+        if method == "weekday" and (events[i + 1].astimezone(IST).date()
+                                    - events[i].astimezone(IST).date()).days == 1:
+            weekday_errors.append(abs(elapsed - prediction))
         gains.append(None if similar is None else abs(actual - baseline) - abs(actual - similar))
         for key, value in {**estimates, "policy": prediction}.items():
             errors[key].append(abs(actual - value))
@@ -289,7 +360,9 @@ def timing(gaps, errors, period, radius):
 
 
 def forecast(times, durations=None):
-    groups = arrival_groups(times, durations)
+    # Group first, then bound the quadratic replay independently of how many
+    # residents reported each supply.
+    groups = arrival_groups(times, durations)[-MAX_EVENTS:]
     events = [group["actual_arrival"] for group in groups]
     compact, skipped = compact_dates(events)
     result = {
@@ -319,11 +392,11 @@ def forecast(times, durations=None):
     gaps = [(b - a).total_seconds() / 3600 for a, b in pairwise(compact)]
     counts = [group["distinct_start_count"] for group in groups]
     policy_errors, audit, trials, selected = evaluate_intervals(gaps, events, compact, counts, skipped)
-    method, hours, period, options, slot, evidence = selected
+    method, hours, period, options, slot, evidence, samples = selected
     summary = replay_summary(trials, audit["policy"])
     radius, note = error_radius(policy_errors)
     display = timing(gaps, policy_errors, period, radius)
-    unresolved = evidence in ("checking", "mixed", "provisional")
+    unresolved = evidence in ("checking", "mixed", "provisional", "weekday_unknown")
     if unresolved:
         display, radius = "uncertain", None
     elif evidence in ("shift", "stronger_group"):
@@ -363,6 +436,7 @@ def forecast(times, durations=None):
         "period_evidence": evidence,
         "predicted_next_arrival": estimate,
         "forecast_method": method,
+        "weekday_samples": samples,
         "pattern_period": period,
         "timing": display,
         "recent_gap_min": round(min(gaps[-6:]), 3),

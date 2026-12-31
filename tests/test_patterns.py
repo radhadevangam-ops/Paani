@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
-from backend.forecast import forecast, similar_start_gap
+from backend.forecast import MAX_EVENTS, forecast, similar_start_gap, weekday_outlook
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MONDAY = datetime(2026, 11, 2, tzinfo=IST)
@@ -28,6 +28,13 @@ def weekly():
         .astimezone(timezone.utc)
         for day, time in enumerate(reports)
     ]
+
+
+def broken_weeks():
+    # Finish on a Monday. The two prior Tuesdays were both in the evening.
+    hours = [7, 18, 11, 19, 6, 9, 14]
+    return [MONDAY + timedelta(days=i, hours=hours[i % 7])
+            for i in range(29) if i not in {3, 8, 12, 16, 19, 22, 25}]
 
 
 class PatternTests(TestCase):
@@ -98,15 +105,84 @@ class PatternTests(TestCase):
                 self.assertEqual(result["pattern_period"], period)
                 self.assertEqual(result["next_gap_hours"], 24 + clocks[1] - clocks[0])
 
-    def test_weekday_uses_three_weeks_of_indian_dates(self):
+    def test_weekday_uses_indian_dates_and_survives_missing_days(self):
         reports = weekly()
-        self.assertNotEqual(forecast(reports[:20])["forecast_method"], "weekday")
+        self.assertNotEqual(forecast(reports[:14])["forecast_method"], "weekday")
         result = forecast(reports[:21])
         self.assertEqual(result["forecast_method"], "weekday")
         self.assertEqual(result["predicted_next_arrival"], MONDAY + timedelta(weeks=3))
-        # Dropping one local date breaks the run even with 21 observations.
+        self.assertEqual(result["weekday_samples"], 3)
+        # Dropping Thursday cannot shift a Tuesday to a different weekday.
         with_missing_day = reports[:10] + reports[11:22]
-        self.assertNotEqual(forecast(with_missing_day)["forecast_method"], "weekday")
+        self.assertEqual(forecast(with_missing_day)["forecast_method"], "weekday")
+        self.assertEqual(forecast(with_missing_day)["predicted_next_arrival"],
+                         forecast(reports[:22])["predicted_next_arrival"])
+
+    def test_two_matching_tuesdays_can_override_a_monday_morning(self):
+        reports = broken_weeks()
+        result = forecast(reports)
+        self.assertEqual((result["forecast_method"], result["weekday_samples"]), ("weekday", 2))
+        self.assertEqual(result["predicted_next_arrival"], MONDAY + timedelta(days=29, hours=18))
+        self.assertEqual(result["skipped_days"], 7)
+        self.assertEqual(result["timing"], "pattern")
+        # Repeated times and nearby starts give each Tuesday one vote.
+        first = MONDAY + timedelta(days=1, hours=18)
+        crowded = forecast(reports + [first] * 12 + [first + timedelta(minutes=20)])
+        self.assertEqual(crowded["weekday_samples"], 2)
+        self.assertEqual(crowded["predicted_next_arrival"],
+                         result["predicted_next_arrival"] + timedelta(minutes=5))
+
+    def test_no_guess_for_a_missing_conflicting_or_split_weekday(self):
+        reports = broken_weeks()
+        tuesday = MONDAY + timedelta(days=15, hours=18)
+        reports.remove(tuesday)
+        morning = tuesday - timedelta(hours=12)
+        for change in ([], [morning], [morning, tuesday], [morning] * 20):
+            result = forecast(reports + change)
+            self.assertNotEqual(result["forecast_method"], "weekday")
+            self.assertEqual(result["timing"], "uncertain")
+            self.assertIsNone(result["prediction_window_start"])
+            self.assertIsNone(result["forecast_period"])
+            self.assertIsNone(result["recent_gap_example"])
+
+    def test_two_recent_weeks_can_replace_an_old_weekday_slot(self):
+        reports = broken_weeks()
+        reports.extend(MONDAY + timedelta(days=d, hours=h)
+                       for d, h in [(29, 6), (35, 7), (36, 7), (42, 7)])
+        result = forecast(reports)
+        self.assertEqual(result["weekday_samples"], 2)
+        self.assertEqual(result["predicted_next_arrival"],
+                         MONDAY + timedelta(days=43, hours=6, minutes=30))
+
+    def test_calendar_hint_after_a_gap_never_moves_the_scored_estimate(self):
+        reports = broken_weeks()
+        result = forecast(reports)
+        tuesday = MONDAY + timedelta(days=29, hours=18)
+        wednesday = MONDAY + timedelta(days=30, hours=11)
+        self.assertIsNone(weekday_outlook(result, tuesday))
+        early = (wednesday - timedelta(hours=10)).astimezone(timezone.utc)
+        self.assertEqual(weekday_outlook(result, early),
+                         {"predicted_at": wednesday, "samples": 3})
+        self.assertIsNone(weekday_outlook(result, wednesday))
+        self.assertIsNone(weekday_outlook(result, MONDAY + timedelta(days=32)))
+        self.assertEqual(result["predicted_next_arrival"], tuesday)
+        later = forecast(reports + [wednesday])
+        self.assertEqual(later["trials"][-1]["error_hours"], 17)
+        self.assertIsNone(later["prediction_window_end"])
+
+    def test_multiple_daily_supplies_and_old_history_never_create_a_weekday_rule(self):
+        reports = broken_weeks()
+        doubled = reports + [dt + timedelta(hours=2) for dt in reports]
+        self.assertNotEqual(forecast(doubled)["forecast_method"], "weekday")
+        stale = reports + [reports[-1] + timedelta(weeks=10)]
+        self.assertNotEqual(forecast(stale)["forecast_method"], "weekday")
+
+    def test_bound_replay_after_grouping(self):
+        reports = daily([7] * (MAX_EVENTS + 2))
+        result = forecast(reports + [reports[-1]] * 100)
+        self.assertEqual(result["observations"], MAX_EVENTS)
+        self.assertEqual(result["reports_used"], MAX_EVENTS + 100)
+        self.assertEqual(result["arrival_groups"][0]["first"], reports[2])
 
     def test_large_disruption_ends_alternation(self):
         result = forecast(from_gaps([29, 19] * 4 + [65]))
@@ -170,6 +246,7 @@ class PatternTests(TestCase):
             ("alternating", from_gaps([29, 19] * 5 + [65, 24])),
             ("interrupted", daily([6, 11, 6, 11, 6, 6, 11, 6, 11, 6, 11, 11, 6, 11, 6])),
             ("weekly", weekly()),
+            ("missing weekdays", broken_weeks()),
         ):
             trials = forecast(reports)["trials"]
             self.assertEqual(len(trials), len(reports) - 3)

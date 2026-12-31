@@ -6,7 +6,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
@@ -17,6 +17,18 @@ from main import app
 dsn = os.getenv("PAANI_TEST_DSN")
 schema = Path(__file__).resolve().parents[1] / "schema.sql"
 client = TestClient(app)
+
+
+class TimingHistoryTests(unittest.TestCase):
+    def test_only_a_short_history_page_is_known_to_be_complete(self):
+        db = Mock()
+        rows = [{} for _ in range(249)]
+        self.assertIs(store.timing_history(db, 5, rows=rows), rows)
+        db.execute.assert_not_called()
+        rows.append({})
+        full = db.execute.return_value.fetchall.return_value
+        self.assertIs(store.timing_history(db, 5, rows=rows), full)
+        self.assertEqual(db.execute.call_args.args[1], (5, "resident", store.TIMING_LIMIT))
 
 
 @unittest.skipUnless(dsn, "Set PAANI_TEST_DSN for the disposable local database")
@@ -290,27 +302,58 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(p["arrival_groups"][-1]["report_count"], 251)
         self.assertEqual(p["predicted_next_arrival"], before["prediction"]["predicted_next_arrival"])
 
+    def test_busy_locality_retains_six_weeks_despite_short_display_history(self):
+        with store.connect() as db:
+            db.execute(
+                """INSERT INTO public.reports(locality_id, actual_arrival)
+                   SELECT %s, %s + d * interval '1 day' + m * interval '1 minute'
+                   FROM generate_series(0, 41) d CROSS JOIN generate_series(0, 34) m""",
+                (self.lid, datetime(2020, 1, 1, 1, tzinfo=timezone.utc)),
+            )
+        view = self.view()
+        self.assertEqual(len(view["reports"]), 250)
+        self.assertEqual(view["prediction"]["observations"], 42)
+        self.assertEqual(view["prediction"]["reports_used"], 42 * 35)
+
+    def test_today_hint_is_read_only_and_does_not_move_the_original_forecast(self):
+        start = datetime.fromisoformat("2026-11-02T00:00:00+05:30")  # Monday
+        with store.connect() as db:
+            db.cursor().executemany(
+                "INSERT INTO public.reports(locality_id, actual_arrival) VALUES (%s, %s)",
+                [(self.lid, start + timedelta(days=i, hours=[7, 18, 11, 19, 6, 9, 14][i % 7]))
+                 for i in range(29) if i not in (2, 5, 8, 14, 17, 25)],
+            )
+        with patch("backend.main.datetime") as clock:
+            clock.now.return_value = start + timedelta(days=30, hours=9)
+            view = self.view()
+            hint = view["prediction"].pop("weekday_outlook")
+            self.assertEqual(datetime.fromisoformat(hint["predicted_at"]),
+                             start + timedelta(days=30, hours=11))
+            self.assertEqual(view["ledger"], [])
+            clock.now.return_value += timedelta(hours=3)
+            self.assertEqual(self.view(), view)
+
     def test_single_history_read_matches_database_at_distinct_start_limit(self):
         # All times are in the same morning, well before any forecast could be issued.
         start = datetime(2020, 1, 1, 1, tzinfo=timezone.utc)
         with store.connect() as db:
             db.execute("""INSERT INTO public.reports(locality_id, actual_arrival)
-                          SELECT %s, %s + n * interval '1 minute' FROM generate_series(1, 250) n""",
-                       (self.lid, start))
+                          SELECT %s, %s + n * interval '7 seconds' FROM generate_series(1, %s) n""",
+                       (self.lid, start, store.TIMING_LIMIT))
         # Before the oldest, inside the window, and after the newest.
-        for minutes in (0, 125.5, 251):
+        for seconds in (0, 7 * (store.TIMING_LIMIT // 2) + 1, 7 * (store.TIMING_LIMIT + 1)):
             with (
                 patch.object(store, "timing_history", wraps=store.timing_history) as history,
                 patch.object(store, "issue", wraps=store.issue) as issue,
             ):
-                result = self.post(start + timedelta(minutes=minutes))
+                result = self.post(start + timedelta(seconds=seconds))
                 self.assertEqual(result.status_code, 201, result.text)
                 history.assert_called_once()
                 issue.assert_called_once()
                 prediction = issue.call_args.args[2]
             with store.connect() as db:
                 fresh = store.timing_history(db, self.lid)
-            self.assertEqual(len(fresh), 250)
+            self.assertEqual(len(fresh), store.TIMING_LIMIT)
             self.assertEqual(prediction, store.calculate(fresh))
         # A repeated report still matches even outside the retained timing window.
         with patch.object(store, "timing_history") as history:

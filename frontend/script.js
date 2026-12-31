@@ -36,6 +36,7 @@ const scenarios = {
     [29, 19, 29, 19, 24, 29, 19, 29, 19, 29, 24, 19, 29],
   ],
   weekly: ["Weekly pattern", "వారపు క్రమం", Array(3).fill([29, 19, 24, 27, 21, 30, 18]).flat()],
+  weekgaps: ["Weekly pattern with missing days", "కొన్ని రోజులు వివరాలు లేని వారపు క్రమం"],
   irregular: ["6 AM, midnight, 11 AM", "ఉదయం 6, అర్ధరాత్రి, ఉదయం 11", [18, 35]],
   change: ["Schedule change", "సమయ మార్పు", [24, 24, 24, 24, 24, 24, 36, 36, 36]],
   recent: ["Recent gaps matter", "ఇటీవలి విరామాలు", [24, 24, 24, 24, 24, 26, 25]],
@@ -309,6 +310,17 @@ function openingMessage() {
 }
 function seed(key) {
   if (key === "empty") return [];
+  if (key === "weekgaps") {
+    // Four weeks starting Tuesday, 1 December. Six dates have no report.
+    const start = Date.parse("2026-12-01T00:00:00+05:30");
+    const hours = [18, 11, 19, 6, 9, 14, 7];
+    return Array.from({ length: 28 }, (_, i) => i)
+      .filter((i) => ![2, 5, 8, 14, 17, 25].includes(i))
+      .map((i) => ({
+        actual_arrival: new Date(start + i * DAY + hours[i % 7] * HOUR).toISOString(),
+        duration_minutes: 45,
+      }));
+  }
   let ms = Date.parse(key === "original" ? "2026-12-12T06:00:00+05:30" : "2026-12-01T06:00:00+05:30");
   return [0, ...scenarios[key][2]].map((gap, i) => ({
     actual_arrival: new Date((ms += gap * HOUR)).toISOString(),
@@ -469,12 +481,25 @@ function drawSpan(p, visible) {
         ),
   );
 }
+function weekdayNote(when, samples) {
+  const weekday = new Intl.DateTimeFormat(t("en-IN", "te-IN"), {
+    timeZone: "Asia/Kolkata", weekday: "long",
+  }).format(new Date(when));
+  return t(
+    "Based on " + samples + " past " + weekday + "s. Supply is unconfirmed.",
+    weekday + " నమోదైన " + samples + " సరఫరాల ఆధారంగా అంచనా. సరఫరా ఖాయం కాదు.",
+  );
+}
 function drawEstimate(p) {
   const when = p.predicted_next_arrival;
   const range = p.prediction_window_start;
   const until = p.recent_gap_example?.end || p.prediction_window_end || when;
-  const expired = Boolean(!demo && when && Date.parse(until) <= Date.now());
+  const now = Date.now();
+  const expired = Boolean(!demo && when && Date.parse(until) <= now);
   const hidden = comparison.concealed();
+  const outlook = expired && !hidden && p.weekday_outlook;
+  const outlookTime = Date.parse(outlook?.predicted_at);
+  const showOutlook = outlookTime > now && localDay(outlookTime) === localDay(now);
   const uncertain = p.timing === "uncertain" || p.timing === "broad";
   const disputed = ["mixed", "checking", "provisional"].includes(p.period_evidence);
   const timed = Boolean(when && !hidden && !disputed && !uncertain && p.timing !== "date_only");
@@ -486,8 +511,8 @@ function drawEstimate(p) {
   const skipped = p.skipped_days || 0;
   $("schedule-note").hidden = !skipped;
   if (skipped) set("schedule-note", t(
-    "PAANI skipped " + skipped + (skipped === 1 ? " day" : " days") + " with no reports when estimating the time.",
-    "సమయం లెక్కించేటప్పుడు నివేదికలు లేని " + skipped + " రోజులు వదిలేశాం. చరిత్రలో అసలు తేదీలే ఉంటాయి.",
+    skipped + (skipped === 1 ? " day had" : " days had") + " no reports. Water may still have arrived.",
+    skipped + " రోజులకు నివేదికలు లేవు. ఆ రోజుల్లో కూడా నీరు వచ్చి ఉండొచ్చు.",
   ));
   set(
     "show-estimate",
@@ -495,20 +520,22 @@ function drawEstimate(p) {
   );
   set(
     "gap-label",
-    !hidden && showRecent
+    !hidden && !showOutlook && showRecent
       ? skipped ? t("Adjusted gaps", "సవరించిన విరామాలు") : t("Recent gaps", "తాజా విరామాలు")
       : t("Estimated gap", "అంచనా వ్యవధి"),
   );
-  set("gap", hidden ? "—" : showRecent ? span : gapText(p.next_gap_hours));
+  set("gap", hidden || showOutlook ? "—" : showRecent ? span : gapText(p.next_gap_hours));
   set("latest", p.latest_arrival
     ? date(p.latest_arrival) + " · " + arrivalClock(p.latest_arrival)
     : t("No reports", "వివరాలు లేవు"));
   set("events", String(p.observations));
-  set("prediction-label", expired && !hidden
+  set("prediction-label", showOutlook
+    ? t("If water arrives today", "ఈ రోజు నీరు వస్తే")
+    : expired && !hidden
     ? t("Past estimate", "గత అంచనా")
     : t("Next expected arrival", "తదుపరి నీటి సరఫరా అంచనా"));
-  $("prediction").classList.toggle("has-time", timed);
-  $("prediction").classList.toggle("past", expired && !hidden);
+  $("prediction").classList.toggle("has-time", timed || showOutlook);
+  $("prediction").classList.toggle("past", expired && !hidden && !showOutlook);
   $("progress").hidden = p.observations >= 2;
   $("progress").classList.toggle("partial", p.observations === 1);
   set("stage", t(p.observations + " of 2 arrivals", "2లో " + p.observations + " నమోదయ్యాయి"));
@@ -549,6 +576,10 @@ function drawEstimate(p) {
             "తదుపరి అంచనాకు రెండు వేర్వేరు సరఫరాల వివరాలు కావాలి.",
           ),
     );
+  } else if (showOutlook) {
+    set("prediction", forecastClock(outlook.predicted_at));
+    set("day", date(outlook.predicted_at, true) + " · IST");
+    set("range", weekdayNote(outlook.predicted_at, outlook.samples));
   } else if (expired) {
     // Backfilled reports can yield a past estimate. Keep its actual date.
     const blank = (Date.parse(localDay(Date.now())) - Date.parse(localDay(Date.parse(p.latest_arrival)))) / DAY - 1;
@@ -561,6 +592,13 @@ function drawEstimate(p) {
     ) : t(
       "No current forecast. Report a recent arrival to update the estimate.",
       "ప్రస్తుత అంచనా లేదు. కొత్త అంచనా కోసం ఇటీవల నీరు వచ్చిన సమయం నమోదు చేయండి.",
+    ));
+  } else if (p.period_evidence === "weekday_unknown") {
+    set("prediction", t("Timing uncertain", "సమయం అనిశ్చితం"));
+    set("range", t(
+      "Times vary by weekday. We need more matching reports for " +
+        new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long" }).format(new Date(Date.parse(p.latest_arrival) + DAY)) + ".",
+      "వారంలో ఒక్కో రోజు నీరు వచ్చే సమయం వేరుగా ఉంది. ఆ రోజుకు మరిన్ని వివరాలు కావాలి.",
     ));
   } else if (p.period_evidence === "mixed") {
     set("prediction", t("AM or PM?", "AM లేదా PM?"));
@@ -613,7 +651,9 @@ function drawEstimate(p) {
             "ప్రతి " + p.pattern_period + " సరఫరాలకు ఒకే క్రమం",
           );
     set("day", uncertain ? "" : date(when, true) + " · IST");
-    if (p.period_evidence === "shift") {
+    if (p.forecast_method === "weekday" && p.weekday_samples) {
+      set("range", weekdayNote(when, p.weekday_samples));
+    } else if (p.period_evidence === "shift") {
       set("range", t(
         "Reports agree on a change to " + slot + ". The exact time may vary.",
         slot + " నివేదికలు కొత్త సమయాన్ని సూచిస్తున్నాయి. ఇది తొలి అంచనా మాత్రమే.",

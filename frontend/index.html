@@ -17,14 +17,14 @@
       name="description"
       content="Track local water arrivals and see an estimate based on community reports. Available in English and Telugu."
     />
-    <link rel="icon" href="drop.svg?v=2.16.0" />
+    <link rel="icon" href="drop.svg?v=2.17.0" />
     <link rel="preload" as="font" href="dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="village.webp?v=2.16.0" />
-    <link rel="stylesheet" href="style.css?v=2.16.0" />
-    <script src="comparison.js?v=2.16.0" defer></script>
-    <script src="script.js?v=2.16.0" defer></script>
-    <script src="access.js?v=2.16.0" defer></script>
-    <script src="alerts.js?v=2.16.0" defer></script>
+    <link rel="preload" as="image" href="village.webp?v=2.17.0" />
+    <link rel="stylesheet" href="style.css?v=2.17.0" />
+    <script src="comparison.js?v=2.17.0" defer></script>
+    <script src="script.js?v=2.17.0" defer></script>
+    <script src="access.js?v=2.17.0" defer></script>
+    <script src="alerts.js?v=2.17.0" defer></script>
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,7 @@
     </svg>
     <header>
       <nav class="shell">
-        <div class="mark"><img src="drop.svg?v=2.16.0" alt="" width="32" height="39" />paani<span>.</span></div>
+        <div class="mark"><img src="drop.svg?v=2.17.0" alt="" width="32" height="39" />paani<span>.</span></div>
         <div class="navlinks">
           <button id="guide">
             <svg><use href="#info" /></svg><span data-te="ఇది ఎలా పనిచేస్తుంది">How it works</span>
@@ -409,11 +409,11 @@
         Scan with a phone camera to open the resident page.
       </p>
       <div class="qr-panel">
-        <img id="qr-image" src="PAANI-QR.png?v=2.16.0" width="225" height="225" alt="PAANI QR code" />
+        <img id="qr-image" src="PAANI-QR.png?v=2.17.0" width="225" height="225" alt="PAANI QR code" />
         <a id="resident-link" href="https://radhadevangam-ops.github.io/Paani/">radhadevangam-ops.github.io/Paani/</a>
       </div>
       <div class="share-actions">
-        <a class="primary" href="PAANI-QR.png?v=2.16.0" download="PAANI-QR.png">
+        <a class="primary" href="PAANI-QR.png?v=2.17.0" download="PAANI-QR.png">
           <svg aria-hidden="true"><use href="#download-icon" /></svg>
           <span data-te="QR సేవ్ చేయండి">Save QR</span>
         </a>
@@ -505,9 +505,9 @@
         </button>
       </div>
       <div id="method">
-        <p data-te="పాత నివేదికలతో లెక్కించిన సమయం ఇప్పటికే గడిచిపోయి ఉంటే, అసలు తేదీతో పాటు గత అంచనాగా చూపిస్తాం. కొత్త అంచనా కోసం ఇటీవల నీరు వచ్చిన సమయం నమోదు చేయండి.">
-          If the estimated arrival has already passed, PAANI shows it as a past estimate with its original date.
-          Entering older reports today can still give an estimate for a past date.
+        <p data-te="గత అంచనా సమయం దాటిపోయి, మధ్యలో నివేదికలు లేకపోతే, వారపు క్రమాన్ని బట్టి ఈ రోజు నీరు వస్తే ఏ సమయంలో రావచ్చో చూపిస్తాం. సరిపడా వివరాలు లేకపోతే అసలు తేదీతో గత అంచనా కనిపిస్తుంది.">
+          After a day without reports, PAANI may show the usual time for today if the weekly pattern is clear.
+          Otherwise, an expired estimate appears with its original date.
         </p>
         <p data-te="PAANI తదుపరి నీటి సరఫరా సమయాన్ని అంచనా వేస్తుంది. సమయం లెక్కించేటప్పుడు నివేదికలు లేని రోజులను వదిలేస్తుంది. ఆ రోజుల్లో నీరు వచ్చిందో లేదో తెలియదు. చరిత్రలో, పొరపాట్ల లెక్కల్లో అసలు తేదీలే ఉంటాయి.">
           PAANI skips days without reports when estimating the next arrival time. Water may still
@@ -540,10 +540,11 @@
           arrivals for its first estimate.
         </p>
         <p
-          data-te="ఒకే క్రమం మూడు సార్లు పునరావృతమైతే దాన్ని గుర్తిస్తాం. 21 రోజులు వరుసగా రోజుకోసారి నీరు వస్తే, వారంలో ఒక్కో రోజు సమయాలను కూడా పరిశీలిస్తాం. క్రమం మారితే మళ్లీ ఇతర పద్ధతులను వాడతాం."
+          data-te="ఒకే క్రమం మూడు సార్లు పునరావృతమైతే దాన్ని గుర్తిస్తాం. కొన్ని రోజుల వివరాలు లేకపోయినా, వారంలో ఒకే రోజు నీరు వచ్చిన సమయాలను పోలుస్తాం. ఉదాహరణకు, గత మంగళవారాల్లో నీరు వచ్చిన సమయాలతో ఈ మంగళవారం అంచనా వేయవచ్చు. ఆ రోజు నీరు వస్తుందని హామీ లేదు."
         >
-          PAANI checks for repeating gaps over three cycles. After 21 consecutive days with one
-          arrival per day it also checks for a weekly schedule in Indian time.
+          PAANI checks for repeating gaps over three cycles. It also compares the same weekdays
+          in Indian time, even when some dates have no reports. Past Tuesdays can help estimate
+          Tuesday’s arrival time. They cannot confirm whether water will come that day.
         </p>
         <p
           data-te="క్రమం కనిపించకపోతే మొదట మధ్యగత విరామం వాడతాం. ఐదు పరీక్షల తర్వాత మధ్యగతం, సగటు, చివరి విరామం, తాజా విరామాలకు ఎక్కువ ప్రాధాన్యమిచ్చే సగటును పోలుస్తాం. ఇటీవలి పొరపాట్లకు ఎక్కువ ప్రాధాన్యం ఇస్తాం."

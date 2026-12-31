@@ -16,11 +16,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from . import alerts, comparison, store, visits
-from .forecast import IST
+from .forecast import IST, weekday_outlook
 from .guard import PublicGuard, ResidentCors
 
 load_dotenv()
-app = FastAPI(title="PAANI", version="2.16.0")
+app = FastAPI(title="PAANI", version="2.17.0")
 app.add_middleware(PublicGuard)
 app.add_middleware(ResidentCors)
 app.include_router(visits.router)
@@ -268,9 +268,15 @@ def overview(lid: int, source: Source = "resident"):
         store.check_locality(db, lid)
         rows = store.history(db, lid, source)
         timing = store.timing_history(db, lid, source, rows)
+        prediction = dict(store.calculate(timing), locality_id=lid, data_source=source)
+        if source == "resident":
+            # Time-dependent hints must never change the replay or a saved forecast.
+            outlook = weekday_outlook(prediction, datetime.now(IST))
+            if outlook:
+                prediction["weekday_outlook"] = outlook
         return {
             "reports": rows,
-            "prediction": dict(store.calculate(timing), locality_id=lid, data_source=source),
+            "prediction": prediction,
             "ledger": store.ledger(db, lid) if source == "resident" else [],
             "ledger_summary": (
                 store.ledger_summary(db, lid) if source == "resident" else store.empty_summary()

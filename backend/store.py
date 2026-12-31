@@ -10,7 +10,10 @@ from psycopg.rows import dict_row
 from .forecast import HALF_MINUTE, empty_summary, forecast, score
 from .schedule import half, opposite_reference
 
-TIMING_LIMIT = 250
+HISTORY_LIMIT = 250
+# A busy supply can have dozens of distinct starts. Keep several weeks for
+# weekday learning even when the visible history covers just a few days.
+TIMING_LIMIT = 2000
 
 
 def connect():
@@ -42,15 +45,15 @@ def history(db, lid, source="resident", *, include_excluded=False):
                (actual_arrival AT TIME ZONE 'Asia/Kolkata')::date AS added_later
         FROM public.reports WHERE locality_id = %s AND source = %s
         AND (NOT excluded OR %s)
-        ORDER BY actual_arrival DESC, id DESC LIMIT 250
+        ORDER BY actual_arrival DESC, id DESC LIMIT %s
     """,
-        (lid, source, include_excluded),
+        (lid, source, include_excluded, HISTORY_LIMIT),
     ).fetchall()
 
 
 def timing_history(db, lid, source="resident", rows=None):
-    """Keep the last 250 distinct starts even when one time is reported repeatedly."""
-    if rows is not None and len(rows) < TIMING_LIMIT:
+    """Reuse a short page only when it contains the entire history."""
+    if rows is not None and len(rows) < HISTORY_LIMIT:
         return rows
     return db.execute(
         """
